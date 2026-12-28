@@ -1,0 +1,14 @@
+.blood-web/
+.blood/
+target/
+public/app.wasm
+app/shader.blood
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+public/blood-dom.js
+public/blood-gpu.js
+.env*
+.dev.vars*
+.DS_Store

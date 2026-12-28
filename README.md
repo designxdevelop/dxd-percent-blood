@@ -1,0 +1,59 @@
+# Percent Blood
+
+[Draw blood](https://blood.designxdevelop.com/) from any public GitHub URL or `owner/repo`.
+
+![Percent Blood — a blood test for GitHub repos](public/og.png)
+
+## Run locally
+
+Use Blood 0.0.24, a matching `wasm-ld` (LLVM 21 here), Git 2.49+ and Bun 1.4.5.
+Set `BLOOD_WASM_LD` if the linker isn't on your PATH.
+
+```sh
+bun start
+```
+
+Open http://127.0.0.1:4367. The first build downloads a pinned
+[blood-web](https://github.com/anomalyco/blood-web) checkout to `.blood-web/`.
+No credentials or npm dependencies required. After editing Blood, run
+`bun run build` and refresh. Restart Bun after changes to the server.
+
+## What counts
+
+`100 × .blood bytes / recognized source bytes`, including Blood in the denominator.
+We request repository metadata and the recursive Git tree for the default branch
+from `api.github.com`. We use regular blob sizes, never clone the submitted repo,
+read file contents or run its code. Branches, tags and subfolders in the URL
+are unsupported. Use the current canonical URL; redirects are refused.
+
+`score.ts` lists extensions and path exclusions. Tests and examples count.
+Common dependency, vendor, generated and build paths, minified bundles,
+symlinks, submodules, unknown extensions, docs and binary formats are skipped.
+This is a filename heuristic: mislabeled binaries and custom generated paths can
+slip through. It doesn't apply `.gitattributes`. Empty or truncated samples get
+no percentage. GitHub normally allows 60 unauthenticated requests per IP per hour,
+roughly 30 complete tests.
+
+## Implementation and checks
+
+`app/` is a Blood WebAssembly island: `web.View` renders the UI, `web.Cmds`
+submits requests, and Blood computes and formats the percentage. `bridge.blood`
+adapts the framework's CRUD example (MIT, `LICENSE.blood-web`). Bun hosts
+the app locally. The same GitHub adapter and byte counter run on Cloudflare
+Workers in production. `build.sh` embeds `liquid.frag` in the island; the
+WebGL2 surface follows the count with a damped response to pointer movement.
+Reduced motion freezes the shader. An SVG provides the fill without WebGL2.
+`ink.blood` generates the print texture. OpenMono and Anton come from
+blood-lang.org; their OFL notices are in `public/`.
+
+```sh
+bun run build
+blood check app
+blood lint app
+blood test app --engine native
+bun test github.test.ts score.test.ts
+```
+
+For a production build check, install Node.js and run `npm ci` followed by
+`npx cf deploy --dry-run` after the Blood build. The checked-in domain is
+specific to Design X Develop; change it and the social metadata for forks.

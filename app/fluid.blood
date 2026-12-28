@@ -1,0 +1,90 @@
+namespace percent
+
+@derive(Copy)
+pub struct Fluid {
+    ready: bool
+    lost: bool
+    visible: bool
+    queued: bool
+    last: f64
+    clock: f64
+    pointer: f64
+    tilt: f64
+    speed: f64
+}
+
+pub fn Fluid.new() -> Fluid {
+    Fluid { ready: false, lost: false, visible: false, queued: false,
+        last: -1.0, clock: 0.0, pointer: 0.0, tilt: 0.0, speed: 0.0 }
+}
+
+pub fn Fluid.stir(mut f: Fluid, p: web.PointerEvent, entering: bool) {
+    if p.width <= 0.0 { return }
+    let x = p.x / p.width
+    let dx = if entering { 0.5 - x } else { x - f.pointer }
+    f.pointer = x
+    f.speed = std.f64.max(-370.0, std.f64.min(370.0, f.speed + dx * 610.0))
+}
+
+// Use the same hundredths as the text. The initial illustration is a demo fill.
+priv fn level(s: State) -> f64 {
+    if s.pending || !s.error.is_empty() { return 0.0 }
+    if s.result.is_empty() { return 0.88 }
+    let n = if s.count.is_empty() { s.target } else { s.shown }
+    n.to_f64() / 10000.0
+}
+
+priv fn schedule(mut s: State, mut cmds: web.Cmds<Msg>) {
+    let moving = s.fluid.visible && !s.fluid.lost && !s.reduced && level(s) > 0.0
+    if !s.fluid.queued && (moving || !s.count.is_empty()) {
+        s.fluid.queued = true
+        cmds.raf(0u32)
+    }
+}
+
+priv fn refresh(mut s: State, mut cmds: web.Cmds<Msg>) {
+    if s.fluid.visible && !s.fluid.lost {
+        let g = web.GpuBuf.new()
+        if !s.fluid.ready {
+            g.resize(280.0, 330.0, 1.5)
+            g.create_frag_program(1u32, shader())
+            s.fluid.ready = true
+        }
+        g.use_program(1u32)
+        let tilt = if s.reduced { 0.0 } else { s.fluid.tilt }
+        g.uniform_3f("sampleState", level(s).to_f32(), s.fluid.clock.to_f32(), tilt.to_f32())
+        g.draw_fullscreen()
+        let batch = g.to_vec()
+        cmds.gpu_bytes("#liquid", batch.view_of())
+    }
+    schedule(mut s, mut cmds)
+}
+
+priv fn animate(mut s: State, now: f64, counting: bool, mut cmds: web.Cmds<Msg>) {
+    let delta = now - s.fluid.last
+    // Ambient bubbles need fewer refreshes than the synchronized count-up.
+    if !counting && delta < 30.0 { schedule(mut s, mut cmds); return }
+    s.fluid.last = now
+    if !s.reduced && s.fluid.visible {
+        let dt = std.f64.min(0.04, delta / 1000.0)
+        s.fluid.clock += dt
+        // Damped angular motion. Cap the step on return from a background tab.
+        s.fluid.speed -= (66.0 * s.fluid.tilt + 5.8 * s.fluid.speed) * dt
+        s.fluid.tilt += s.fluid.speed * dt
+    }
+    refresh(mut s, mut cmds)
+}
+
+test "the chamber follows the reading and drains at zero" {
+    let s = State.open("")
+    let cmds = web.Cmds.new<Msg>()
+    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse("200\n3\n4\n1\n2\norg/repo\nmain")), mut cmds)
+    assert level(s) == 0.0
+    tick(mut s, 100.0)
+    tick(mut s, 500.0)
+    assert level(s) == 0.375
+    tick(mut s, 900.0)
+    assert level(s) == 0.75
+    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse("200\n0\n4\n0\n2\norg/repo\nmain")), mut cmds)
+    assert level(s) == 0.0
+}

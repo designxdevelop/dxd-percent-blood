@@ -1,0 +1,221 @@
+namespace percent
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Edit, Draw, Blood, JQuery, Enter, Stir }
+
+pub struct State {
+    input: str
+    pending: bool
+    error: str
+    result: str
+    detail: str
+    verdict: str
+    kind: str
+    reduced: bool
+    target: u64
+    start: f64
+    count: str
+    shown: u64
+    fluid: Fluid
+}
+
+pub fn State.open(_raw: str) -> State {
+    State { input: "", pending: false, error: "", result: "", detail: "", verdict: "",
+        kind: "", reduced: false, target: 0, start: -1.0, count: "", shown: 0, fluid: Fluid.new() }
+}
+
+pub fn init(mut _s: State, mut cmds: web.Cmds<Msg>) {
+    cmds.match_media(2u32, "(prefers-reduced-motion: reduce)")
+    cmds.observe_visible(3u32, "#liquid")
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    if msg == Msg.Stir || msg == Msg.Enter {
+        if !s.reduced { s.fluid.stir(web.PointerEvent.parse(ev.value), msg == Msg.Enter) }
+        return false
+    }
+    if s.pending { return false }
+    s.error = ""
+    s.result = ""
+    s.count = ""
+    match msg {
+        .Edit => { s.input = ev.value.clone(); refresh(mut s, mut cmds); return true },
+        .Blood => s.input = "https://github.com/anomalyco/blood",
+        .JQuery => s.input = "https://github.com/jquery/jquery",
+        .Draw => {},
+        .Enter => return false,
+        .Stir => return false,
+    }
+    if s.input.trim().is_empty() {
+        s.error = "no specimen. paste a public GitHub URL first."
+    } else {
+        s.pending = true
+        s.fluid.speed = 0.0
+        s.fluid.tilt = 0.0
+        cmds.fetch_req(1u32, "POST", "/analyze", s.input)
+    }
+    refresh(mut s, mut cmds)
+    true
+}
+
+// Rounded to hundredths without reporting a false 0% or 100%.
+pub fn percent_text(blood: u64, total: u64) -> str {
+    if total == 0 { return "n/a" }
+    if blood == 0 { return "0%" }
+    if blood == total { return "100%" }
+    let n = (blood * 10000 + total / 2) / total
+    if n == 0 { return "<0.01%" }
+    if n >= 10000 { return ">99.99%" }
+    let whole = n / 100
+    let fraction = n % 100
+    if fraction == 0 { return "$whole%" }
+    if fraction < 10 { return "$whole.0$fraction%" }
+    if fraction % 10 == 0 { return "$whole.${fraction / 10}%" }
+    "$whole.$fraction%"
+}
+
+priv fn grouped(n: u64) -> str {
+    if n < 1000 { return "$n" }
+    let rest = n % 1000
+    let pad = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${grouped(n / 1000)},$pad$rest"
+}
+
+priv fn report(mut s: State, reply: web.FetchReply) {
+    if reply.status != 200u32 { s.error = reply.body.clone(); return }
+    let fields = reply.body.split("\n")
+    if fields.len() != 6 { s.error = "unreadable sample. try again."; return }
+    let blood = std.num.parse_u64(fields[0]) ?? 0u64
+    let total = std.num.parse_u64(fields[1]) ?? 0u64
+    if total == 0 {
+        s.error = "no measurable source bytes on ${fields[5]}. no percentage to report."
+        return
+    }
+    s.result = percent_text(blood, total)
+    s.detail = "${fields[4]} @ ${fields[5]}\n${grouped(blood)} / ${grouped(total)} source bytes · ${fields[2]} / ${fields[3]} files"
+    s.target = (blood * 10000 + total / 2) / total
+    let (kind, verdict) = diagnosis(blood, total)
+    s.kind = move kind
+    s.verdict = move verdict
+}
+
+priv fn diagnosis(blood: u64, total: u64) -> (str, str) {
+    if blood == 0 { return ("O−", "completely bloodless.") }
+    if blood * 100 < total { return ("O+", "we found a pulse.") }
+    if blood * 10 < total { return ("A−", "traces of life.") }
+    if blood * 4 < total { return ("A+", "circulation improving.") }
+    if blood * 2 < total { return ("B−", "could B better.") }
+    if blood * 4 < total * 3 { return ("B+", "looking B positive.") }
+    if blood < total { return ("AB−", "dangerously well typed.") }
+    ("AB+", "pure Blood. universal donor.*")
+}
+
+// Only the visual counter is transient. The live region always has the exact result.
+priv fn tick(mut s: State, now: f64) {
+    if s.start < 0.0 { s.start = now }
+    let elapsed = now - s.start
+    if elapsed >= 800.0 { s.count = ""; s.fluid.speed = 90.0; return }
+    let n = s.target * elapsed.to_u64() / 800
+    s.shown = n
+    s.count = "${n / 100}.${n / 10 % 10}${n % 10}%"
+}
+
+pub fn notify(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .Media(_, reduced) => {
+            s.reduced = reduced
+            if reduced { s.count = "" }
+            refresh(mut s, mut cmds)
+            return true
+        },
+        .Visible(_, event) => {
+            s.fluid.visible = event.visible
+            refresh(mut s, mut cmds)
+            return false
+        },
+        .GpuContextLost(_, lost) => {
+            s.fluid.ready = false
+            s.fluid.lost = lost
+            refresh(mut s, mut cmds)
+            return false
+        },
+        .Frame(_, frame) => {
+            s.fluid.queued = false
+            let counting = !s.count.is_empty()
+            if counting { tick(mut s, frame.now_ms) }
+            animate(mut s, frame.now_ms, counting, mut cmds)
+            return counting
+        },
+        .FetchOk(_, reply) => {
+            report(mut s, reply)
+            if !s.reduced && !s.result.is_empty() && s.target > 1 {
+                s.start = -1.0
+                s.count = "0.00%"
+                s.shown = 0
+            }
+        },
+        .FetchErr(_, _) => s.error = "lost the sample. check your connection and try again.",
+        _ => return false,
+    }
+    s.pending = false
+    refresh(mut s, mut cmds)
+    true
+}
+
+test "blood types use exact thresholds" {
+    assert diagnosis(0, 100).0 == "O−"
+    assert diagnosis(1, 101).0 == "O+"
+    assert diagnosis(1, 100).0 == "A−"
+    assert diagnosis(10, 100).0 == "A+"
+    assert diagnosis(25, 100).0 == "B−"
+    assert diagnosis(50, 100).0 == "B+"
+    assert diagnosis(75, 100).0 == "AB−"
+    assert diagnosis(100, 100).0 == "AB+"
+}
+
+test "counter stops at the real sample and respects reduced motion" {
+    let s = State.open("")
+    let cmds = web.Cmds.new<Msg>()
+    let body = "200\n1\n3\n1\n2\norg/app\nmain"
+    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse(body)), mut cmds)
+    assert s.count == "0.00%"
+    tick(mut s, 100.0)
+    tick(mut s, 500.0)
+    assert s.count == "16.66%"
+    tick(mut s, 900.0)
+    assert s.count.is_empty()
+    assert s.result == "33.33%"
+    assert notify(mut s, .Media(2u32, true), mut cmds)
+    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse(body)), mut cmds)
+    assert s.count.is_empty()
+}
+
+test "results distinguish absent, trace, mixed and pure Blood" {
+    assert grouped(1003000) == "1,003,000"
+    assert percent_text(0, 0) == "n/a"
+    assert percent_text(0, 100) == "0%"
+    assert percent_text(1, 100000) == "<0.01%"
+    assert percent_text(1, 3) == "33.33%"
+    assert percent_text(1, 8) == "12.5%"
+    assert percent_text(1, 2000) == "0.05%"
+    assert percent_text(99999, 100000) == ">99.99%"
+    assert percent_text(1, 1) == "100%"
+}
+
+test "an empty tree has no score, a non-Blood tree scores zero" {
+    let s = State.open("")
+    report(mut s, web.FetchReply.parse("200\n0\n0\n0\n0\norg/docs\nmain"))
+    assert s.result.is_empty()
+    assert !s.error.is_empty()
+    let other = State.open("")
+    report(mut other, web.FetchReply.parse("200\n0\n1234\n0\n4\norg/app\nmain"))
+    assert other.result == "0%"
+    assert other.error.is_empty()
+}
+
+test "a rejected analysis displays the reason" {
+    let s = State.open("")
+    report(mut s, web.FetchReply.parse("429\ntry later"))
+    assert s.error == "try later"
+    assert s.result.is_empty()
+}

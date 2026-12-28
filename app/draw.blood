@@ -1,0 +1,103 @@
+namespace percent
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let reading = if s.count.is_empty() { s.result.clone() } else { s.count.clone() }
+    v.div { v =>
+        v.class("lab")
+        v.div { v =>
+            v.class("desk")
+            v.el("h1") { v => v.text("Percent Blood") }
+            v.p { v =>
+                v.text("how much ")
+                v.el("mark") { v => v.text("Blood") }
+                v.text(" is in your code?")
+                v.el("br") { _ => }
+                v.text("a ")
+                v.el("mark") { v => v.text("stupidly simple") }
+                v.text(" test for GitHub repos.")
+            }
+            v.form { v =>
+                v.on_submit(.Draw)
+                v.el("label") { v =>
+                    v.attr("for", "url")
+                    v.text("GitHub repository")
+                }
+                v.div { v =>
+                    v.class("row")
+                    v.input { v =>
+                        v.attr("id", "url")
+                        v.attr("autocomplete", "off")
+                        v.attr("autocapitalize", "none")
+                        v.attr("spellcheck", "false")
+                        v.attr("maxlength", "300")
+                        v.bool_attr("readonly", s.pending)
+                        v.placeholder("https://github.com/owner/repo")
+                        v.value_prop(s.input)
+                        v.on_input(.Edit)
+                    }
+                    v.button { v =>
+                        v.type_attr("submit")
+                        v.bool_attr("disabled", s.pending)
+                        v.text(if s.pending { "drawing..." } else { "draw blood →" })
+                    }
+                }
+            }
+            v.div { v =>
+                v.class("examples")
+                v.text("try")
+                v.button { v => v.on_click(.Blood); v.bool_attr("disabled", s.pending); v.text("anomalyco/blood") }
+                v.button { v => v.on_click(.JQuery); v.bool_attr("disabled", s.pending); v.text("jquery/jquery") }
+            }
+            v.div { v =>
+                v.attr("role", "status")
+                v.class("report")
+                if s.pending { v.text("checking the default branch for signs of life…") }
+                else if !s.error.is_empty() { v.text(s.error) }
+                else if !s.result.is_empty() {
+                    v.el("strong") { v =>
+                        v.span { v => v.class("sr"); v.text("${s.result} Blood, type ${s.kind}.") }
+                        v.span { v =>
+                            v.attr("aria-hidden", "true")
+                            v.span { v =>
+                                v.class("reading")
+                                v.span { v => v.text(if s.target <= 1 { s.result.clone() } else if s.target <= 1000 { "0.00%" } else { "00.00%" }) }
+                                v.span { v => v.text(reading) }
+                            }
+                            v.text(" Blood ")
+                            v.el("mark") { v => v.text(s.kind) }
+                        }
+                    }
+                    v.text(" ${s.verdict}")
+                    v.div { v => v.text(s.detail) }
+                }
+            }
+        }
+        v.div { v =>
+            v.class("art")
+            v.attr("aria-hidden", "true")
+            v.on_pointer_move(.Stir)
+            v.on_pointer_enter(.Enter)
+            v.div { v =>
+                v.class("chamber")
+                // The flat print remains visible if WebGL2 is unavailable.
+                v.svg_el("svg") { v =>
+                    v.attr("viewBox", "0 0 280 330")
+                    v.svg_el("rect") { v =>
+                        v.attr("width", "280")
+                        v.attr("height", "330")
+                        v.attr("y", "${320.0 - level(s) * 310.0}")
+                        v.attr("fill", "#dc1f3a")
+                    }
+                }
+                v.el("canvas") { v => v.attr("id", "liquid") }
+            }
+            v.span { v =>
+                v.class(if s.result.len() > 3 { "small" } else { "normal" })
+                v.text(if s.pending { "···" } else if s.result.is_empty() { "%" } else { reading.clone() })
+            }
+            if !s.result.is_empty() {
+                v.el("b") { v => v.class("type"); v.text(s.kind) }
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+// Screen-print pinholes. Regenerate with: blood run ink.blood > public/ink.svg
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='")?
+    let seed: i64 = 197
+    for i in 0..1200 {
+        seed = seed * 48271 % 2147483647
+        let x = seed % 160
+        let y = seed / 160 % 160
+        let width = 1 + seed % 7 / 6
+        std.sys.Stdio.write_out("M$x $y h$width v1h-$width Z")?
+    }
+    std.sys.Stdio.write_out("'/></svg>\n")?
+}

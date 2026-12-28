@@ -52,7 +52,6 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         s.pending = true
         s.fluid.speed = 0.0
         s.fluid.tilt = 0.0
-        cmds.fetch_req(1u32, "POST", "/analyze", s.input)
     }
     refresh(mut s, mut cmds)
     true
@@ -146,15 +145,15 @@ pub fn notify(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool 
             animate(mut s, frame.now_ms, counting, mut cmds)
             return counting
         },
-        .FetchOk(_, reply) => {
-            report(mut s, reply)
+        .Port(port) => {
+            if port.event != "sample" { return false }
+            report(mut s, web.FetchReply.parse(port.data))
             if !s.reduced && !s.result.is_empty() && s.target > 1 {
                 s.start = -1.0
                 s.count = "0.00%"
                 s.shown = 0
             }
         },
-        .FetchErr(_, _) => s.error = "lost the sample. check your connection and try again.",
         _ => return false,
     }
     s.pending = false
@@ -177,7 +176,7 @@ test "counter stops at the real sample and respects reduced motion" {
     let s = State.open("")
     let cmds = web.Cmds.new<Msg>()
     let body = "200\n1\n3\n1\n2\norg/app\nmain"
-    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse(body)), mut cmds)
+    assert notify(mut s, .Port(web.PortEvent.parse("\nsample\n$body")), mut cmds)
     assert s.count == "0.00%"
     tick(mut s, 100.0)
     tick(mut s, 500.0)
@@ -186,7 +185,7 @@ test "counter stops at the real sample and respects reduced motion" {
     assert s.count.is_empty()
     assert s.result == "33.33%"
     assert notify(mut s, .Media(2u32, true), mut cmds)
-    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse(body)), mut cmds)
+    assert notify(mut s, .Port(web.PortEvent.parse("\nsample\n$body")), mut cmds)
     assert s.count.is_empty()
 }
 

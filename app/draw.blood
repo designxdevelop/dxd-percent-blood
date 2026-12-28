@@ -51,7 +51,13 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             v.div { v =>
                 v.attr("role", "status")
                 v.class("report")
-                if s.pending { v.text("checking the default branch for signs of life…") }
+                if s.pending {
+                    v.span { v =>
+                        v.attr("data-repo", s.input)
+                        v.hook_src("analyze", "/analyze.js")
+                        v.text("checking the default branch for signs of life…")
+                    }
+                }
                 else if !s.error.is_empty() { v.text(s.error) }
                 else if !s.result.is_empty() {
                     v.el("strong") { v =>

@@ -145,10 +145,9 @@ async function requestJson(
           method: "GET",
           headers: {
             Accept: "application/vnd.github+json",
-            "User-Agent": "percent-blood",
-            "X-GitHub-Api-Version": "2022-11-28",
           },
           redirect: "manual",
+          credentials: "omit",
           signal: controller.signal,
         }),
         timeout,

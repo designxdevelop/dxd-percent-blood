@@ -78,13 +78,13 @@ priv fn animate(mut s: State, now: f64, counting: bool, mut cmds: web.Cmds<Msg>)
 test "the chamber follows the reading and drains at zero" {
     let s = State.open("")
     let cmds = web.Cmds.new<Msg>()
-    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse("200\n3\n4\n1\n2\norg/repo\nmain")), mut cmds)
+    assert notify(mut s, .Port(web.PortEvent.parse("\nsample\n200\n3\n4\n1\n2\norg/repo\nmain")), mut cmds)
     assert level(s) == 0.0
     tick(mut s, 100.0)
     tick(mut s, 500.0)
     assert level(s) == 0.375
     tick(mut s, 900.0)
     assert level(s) == 0.75
-    assert notify(mut s, .FetchOk(1u32, web.FetchReply.parse("200\n0\n4\n0\n2\norg/repo\nmain")), mut cmds)
+    assert notify(mut s, .Port(web.PortEvent.parse("\nsample\n200\n0\n4\n0\n2\norg/repo\nmain")), mut cmds)
     assert level(s) == 0.0
 }

@@ -8,6 +8,7 @@ node_modules/
 .wrangler/
 dist/
 public/blood-dom.js
+public/analyze.js
 public/blood-gpu.js
 .env*
 .dev.vars*

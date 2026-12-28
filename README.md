@@ -36,11 +36,11 @@ roughly 30 complete tests.
 
 ## Implementation and checks
 
-`app/` is a Blood WebAssembly island: `web.View` renders the UI, `web.Cmds`
-submits requests, and Blood computes and formats the percentage. `bridge.blood`
+`app/` is a Blood WebAssembly island: `web.View` renders the UI, a blood-web
+hook fetches GitHub data, and Blood computes and formats the percentage. `bridge.blood`
 adapts the framework's CRUD example (MIT, `LICENSE.blood-web`). Bun hosts
-the app locally. The same GitHub adapter and byte counter run on Cloudflare
-Workers in production. `build.sh` embeds `liquid.frag` in the island; the
+the app locally. The browser talks directly to GitHub without credentials.
+Cloudflare serves static assets. `build.sh` embeds `liquid.frag` in the island; the
 WebGL2 surface follows the count with a damped response to pointer movement.
 Reduced motion freezes the shader. An SVG provides the fill without WebGL2.
 `ink.blood` generates the print texture. OpenMono and Anton come from
@@ -55,5 +55,5 @@ bun test github.test.ts score.test.ts
 ```
 
 For a production build check, install Node.js and run `npm ci` followed by
-`npx cf deploy --dry-run` after the Blood build. The checked-in domain is
+`npx cf deploy public --dry-run` after the Blood build. The checked-in domain is
 specific to Design X Develop; change it and the social metadata for forks.

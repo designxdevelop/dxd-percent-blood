@@ -3,7 +3,6 @@ import { defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "dxd-percent-blood",
-    entrypoint: "./worker.ts",
     compatibilityDate: "2026-12-27",
     domains: ["blood.designxdevelop.com"],
     workersDev: false,

@@ -59,7 +59,10 @@ summary::-webkit-details-marker{display:none}
 summary:before{content:"+ ";color:var(--link)}
 details[open] summary:before{content:"− "}
 details b{color:white}
-footer{padding:1em 0 3em;font-size:.9em}
+footer{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap;padding:1em 0 3em;font-size:.9em}
+.credit{display:inline-flex;align-items:center;gap:1ch;min-height:32px;color:var(--muted);font-size:12px}
+.credit span{color:var(--link)}
+.credit:hover span,.credit:focus-visible span{color:white}
 @media(max-width:1100px){
   main{width:90%}
   form button{padding:0 1em}
@@ -71,6 +74,7 @@ footer{padding:1em 0 3em;font-size:.9em}
   .art span{font-size:4vw}
 }
 @media(max-width:760px){
+  footer{flex-direction:column;align-items:flex-start}
   header{padding:12px 5%;font-size:14px}
   main{padding-top:24px;width:min(90%,540px)}
   .lab{display:block;min-height:0}

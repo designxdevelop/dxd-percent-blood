@@ -54,7 +54,8 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 if s.pending {
                     v.span { v =>
                         v.attr("data-repo", s.input)
-                        v.hook_src("analyze", "/analyze.js?v=3")
+                        v.attr("data-example", if s.example { "yes" } else { "no" })
+                        v.hook_src("analyze", "/analyze.js?v=4")
                         v.text("checking the default branch for signs of life…")
                     }
                 }

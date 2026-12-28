@@ -52,9 +52,25 @@ bun run build
 blood check app
 blood lint app
 blood test app --engine native
-bun test github.test.ts score.test.ts
+bun test github.test.ts score.test.ts analytics.test.ts
 ```
 
 For a production build check, install Node.js and run `npm ci` followed by
 `npx cf deploy public --dry-run` after the Blood build. The checked-in domain is
 specific to Design X Develop; change it and the social metadata for forks.
+
+## Optional production analytics
+
+Set `PUBLIC_POSTHOG_TOKEN` to the browser project token and `PUBLIC_POSTHOG_REGION`
+to `us` or `eu` before building. Never use a personal API key. With no project
+token, on localhost, or with Do Not Track or Global Privacy Control, capture is off.
+
+The production page sends `$pageview` once per load and gives each load a new
+random ID. Unique IDs count page loads, not unique people. Use `/#qa` when
+testing production and exclude events with `verification = true`. The analysis hook
+sends `blood_test_started` and one `blood_test_completed` or `blood_test_failed`
+per nonempty submission, including cache hits. Filter `app = percent-blood`.
+Break down by `source` (manual or example), `result` (zero, mixed or pure) or
+failure `status` (204 means no measurable code). `duration_ms` excludes animation.
+The completion rate is completed events divided by starts. No repo, branch, input
+text, cookies, session replay or person profiles are collected by the integration.

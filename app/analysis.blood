@@ -6,6 +6,7 @@ pub enum Msg { Edit, Draw, Blood, JQuery, Enter, Stir }
 pub struct State {
     input: str
     pending: bool
+    example: bool
     error: str
     result: str
     detail: str
@@ -20,7 +21,7 @@ pub struct State {
 }
 
 pub fn State.open(_raw: str) -> State {
-    State { input: "", pending: false, error: "", result: "", detail: "", verdict: "",
+    State { input: "", pending: false, example: false, error: "", result: "", detail: "", verdict: "",
         kind: "", reduced: false, target: 0, start: -1.0, count: "", shown: 0, fluid: Fluid.new() }
 }
 
@@ -35,6 +36,7 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
         return false
     }
     if s.pending { return false }
+    s.example = msg == Msg.Blood || msg == Msg.JQuery
     s.error = ""
     s.result = ""
     s.count = ""

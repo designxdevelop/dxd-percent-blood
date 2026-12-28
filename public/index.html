@@ -22,6 +22,7 @@
   <meta name="twitter:image" content="https://blood.designxdevelop.com/og.png">
   <link rel="icon" href="/drop.svg">
   <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/analytics.js"></script>
   <script type="module" src="/blood-gpu.js"></script>
   <script type="module" src="/blood-dom.js"></script>
 </head>
@@ -34,7 +35,7 @@
   </svg>
   <header><a href="https://blood-lang.org/">blood-lang.org ↗</a></header>
   <main>
-    <div data-bw-island="percent" data-bw-src="/app.wasm?v=3" data-bw-mode="mount"></div>
+    <div data-bw-island="percent" data-bw-src="/app.wasm?v=4" data-bw-mode="mount"></div>
     <noscript>Enable JavaScript and WebAssembly to run the Blood test.</noscript>
     <details>
       <summary>how it works</summary>
@@ -44,6 +45,7 @@
       <p>Your browser asks GitHub directly. Each new test uses two requests. This tab reuses successful results for five minutes. Reload to draw a fresh sample.</p>
       <p>Repo blood types start at 0% (O−), any trace (O+), 1% (A−), 10% (A+), 25% (B−), 50% (B+), 75% (AB−) and 100% (AB+). We use the unrounded result.</p>
       <p>* Not medically accurate. Barely computer science.</p>
+      <p>We use PostHog to count visits and test outcomes. We don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>
     </details>
     <footer>
       <span>built with <a href="https://github.com/anomalyco/blood-web">blood-web ↗</a> · <a href="https://github.com/designxdevelop/dxd-percent-blood">source ↗</a></span>

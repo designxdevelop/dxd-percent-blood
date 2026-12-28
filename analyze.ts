@@ -1,4 +1,6 @@
-import { analyze, RepoError } from "./github";
+import { cachedAnalyzer, RepoError } from "./github";
+
+const analyze = cachedAnalyzer();
 
 // One blood-web hook per pending sample. GitHub applies the visitor's IP quota.
 export default {

@@ -185,7 +185,11 @@ async function requestJson(
         remaining === "0" ||
         (res.status === 403 && (retryAfter !== null || /rate\s*limit/i.test(text)));
       if (rateLimited) {
-        throw new RepoError(429, "GitHub's rate limit was reached. Please try again later.");
+        const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+        const retry = Number(retryAfter) > 0 ? Date.now() + Number(retryAfter) * 1000 : reset;
+        const when = retry > Date.now() && Number.isFinite(retry)
+          ? `after ${new Date(retry).toLocaleTimeString()}` : "later";
+        throw new RepoError(429, `GitHub's rate limit was reached for this network. Try again ${when}.`);
       }
       if (res.status === 404 || res.status === 451) {
         throw new RepoError(404, "Repository not found or is not public.");
@@ -208,6 +212,22 @@ async function requestJson(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Per-tab, bounded cache. Retain only successful totals, never trees or URL parameters. */
+export function cachedAnalyzer(fetcher: Fetcher = fetch, now = Date.now) {
+  const samples = new Map<string, { expires: number; value: Awaited<ReturnType<typeof analyze>> }>();
+  return async (input: string) => {
+    const { owner, repo } = parseTarget(input);
+    const key = `${owner}/${repo}`.toLowerCase();
+    const hit = samples.get(key);
+    if (hit && hit.expires > now()) return hit.value;
+    const value = await analyze(input, fetcher);
+    samples.delete(key);
+    if (samples.size >= 32) samples.delete(samples.keys().next().value!);
+    samples.set(key, { value, expires: now() + 300_000 });
+    return value;
+  };
 }
 
 export async function analyze(

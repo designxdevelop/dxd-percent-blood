@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { analyze, RepoError } from "./github";
+import { analyze, cachedAnalyzer, RepoError } from "./github";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -137,6 +137,25 @@ describe("input parsing", () => {
 });
 
 describe("analysis", () => {
+  test("reuses URL and shorthand results for five minutes", async () => {
+    let clock = 0;
+    const check = cachedAnalyzer(happyFetcher(sampleMeta, sampleTree), () => clock);
+    const first = await check("acme/widgets");
+    clock = 299999;
+    expect(await check("https://github.com/Acme/Widgets.git")).toEqual(first);
+    expect(calls.length).toBe(2);
+    clock++;
+    await check("acme/widgets");
+    expect(calls.length).toBe(4);
+  });
+
+  test("never caches unsuccessful samples", async () => {
+    const check = cachedAnalyzer(makeFetcher(() => json({}, 429)));
+    await expectRepoError(check("acme/widgets"), 429);
+    await expectRepoError(check("acme/widgets"), 429);
+    expect(calls.length).toBe(2);
+  });
+
   test("fetches default branch and recursive tree from fixed api.github.com without redirects", async () => {
     const fetcher = happyFetcher(
       { default_branch: "main" },

@@ -32,7 +32,8 @@ symlinks, submodules, unknown extensions, docs and binary formats are skipped.
 This is a filename heuristic: mislabeled binaries and custom generated paths can
 slip through. It doesn't apply `.gitattributes`. Empty or truncated samples get
 no percentage. GitHub normally allows 60 unauthenticated requests per IP per hour,
-roughly 30 complete tests.
+roughly 30 complete tests. The tab keeps up to 32 successful results in memory
+for five minutes. Reload the page to force a fresh read.
 
 ## Implementation and checks
 

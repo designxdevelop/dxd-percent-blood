@@ -1,4 +1,4 @@
-import { score } from "./score";
+import { score, type Score } from "./score";
 
 export class RepoError extends Error {
   status: number;
@@ -234,14 +234,7 @@ export async function analyze(
   input: string,
   fetcher: Fetcher = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{
-  repo: string;
-  branch: string;
-  bloodBytes: number;
-  totalBytes: number;
-  bloodFiles: number;
-  totalFiles: number;
-}> {
+): Promise<Score & { repo: string; branch: string }> {
   const { owner, repo } = parseTarget(input);
   const slug = `${owner}/${repo}`;
   const repoUrl = `${API_ORIGIN}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
@@ -278,5 +271,5 @@ export async function analyze(
     files.push(file);
   }
 
-  return { repo: slug, branch, ...score(files) };
+  return { repo: slug, branch, ...score(files, slug) };
 }

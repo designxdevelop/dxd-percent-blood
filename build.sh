@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-rev=c5a040364734a80a847bca44cd63f6c66fcfdd15
+rev=49f7dca595840836a4edbdd2894113de9f5e3cd0
 if [ ! -d .blood-web ]; then
   git clone --revision="$rev" https://github.com/anomalyco/blood-web .blood-web
 fi

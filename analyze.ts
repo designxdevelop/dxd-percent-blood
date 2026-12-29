@@ -12,7 +12,9 @@ export default {
     window.captureBlood?.({name: "blood_test_started", source});
     try {
       const r = await analyze(el.dataset.repo ?? "");
-      data = [200, r.bloodBytes, r.totalBytes, r.bloodFiles, r.totalFiles, r.repo, r.branch].join("\n");
+      const fields = [200, r.bloodBytes, r.totalBytes, r.bloodFiles, r.totalFiles, r.repo, r.branch];
+      if (r.verdict) fields.push(r.verdict);
+      data = fields.join("\n");
       const ms = performance.now() - start;
       if (r.totalBytes === 0) {
         window.captureBlood?.({name: "blood_test_failed", source, status: 204, ms});

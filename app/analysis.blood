@@ -85,10 +85,15 @@ priv fn grouped(n: u64) -> str {
 priv fn report(mut s: State, reply: web.FetchReply) {
     if reply.status != 200u32 { s.error = reply.body.clone(); return }
     let fields = reply.body.split("\n")
-    if fields.len() != 6 { s.error = "unreadable sample. try again."; return }
+    if fields.len() != 6 && fields.len() != 7 { s.error = "unreadable sample. try again."; return }
     let blood = std.num.parse_u64(fields[0]) ?? 0u64
     let total = std.num.parse_u64(fields[1]) ?? 0u64
+    let custom = fields.len() == 7
     if total == 0 {
+        if custom {
+            s.error = "${fields[6]} no measurable source bytes on ${fields[5]}."
+            return
+        }
         s.error = "no measurable source bytes on ${fields[5]}. no percentage to report."
         return
     }
@@ -97,17 +102,34 @@ priv fn report(mut s: State, reply: web.FetchReply) {
     s.target = (blood * 10000 + total / 2) / total
     let (kind, verdict) = diagnosis(blood, total)
     s.kind = move kind
-    s.verdict = move verdict
+    s.verdict = if custom { fields[6].clone() } else { move verdict }
 }
 
 priv fn diagnosis(blood: u64, total: u64) -> (str, str) {
     if blood == 0 { return ("O−", "completely bloodless.") }
     if blood * 100 < total { return ("O+", "we found a pulse.") }
-    if blood * 10 < total { return ("A−", "traces of life.") }
-    if blood * 4 < total { return ("A+", "circulation improving.") }
-    if blood * 2 < total { return ("B−", "could B better.") }
-    if blood * 4 < total * 3 { return ("B+", "looking B positive.") }
-    if blood < total { return ("AB−", "dangerously well typed.") }
+    // Match easter eggs to the displayed hundredths, keeping type thresholds exact.
+    let shown = (blood * 10000 + total / 2) / total
+    if blood * 10 < total {
+        if shown == 404 { return ("A−", "pulse not found.") }
+        return ("A−", "traces of life.")
+    }
+    if blood * 4 < total {
+        if shown == 1337 { return ("A+", "elevated leetocytes.") }
+        return ("A+", "circulation improving.")
+    }
+    if blood * 2 < total {
+        if shown == 4200 { return ("B−", "the answer to life itself.") }
+        return ("B−", "could B better.")
+    }
+    if blood * 4 < total * 3 {
+        if shown == 6660 { return ("B+", "cursed hematocrit.") }
+        return ("B+", "looking B positive.")
+    }
+    if blood < total {
+        if shown == 9999 { return ("AB−", "one drop short.") }
+        return ("AB−", "dangerously well typed.")
+    }
     ("AB+", "pure Blood. universal donor.*")
 }
 
@@ -219,4 +241,26 @@ test "a rejected analysis displays the reason" {
     report(mut s, web.FetchReply.parse("429\ntry later"))
     assert s.error == "try later"
     assert s.result.is_empty()
+}
+
+test "hidden readings match the displayed precision" {
+    assert diagnosis(404, 10000).1 == "pulse not found."
+    assert diagnosis(13374, 100000).1 == "elevated leetocytes."
+    assert diagnosis(13375, 100000).1 == "circulation improving."
+    assert diagnosis(42, 100).1 == "the answer to life itself."
+    assert diagnosis(666, 1000).1 == "cursed hematocrit."
+    assert diagnosis(9999, 10000).1 == "one drop short."
+    assert diagnosis(99999, 100000).1 == "dangerously well typed."
+}
+
+test "tree diagnoses preserve scores and never invent a denominator" {
+    let s = State.open("")
+    report(mut s, web.FetchReply.parse("200\n0\n20\n0\n1\norg/app\nmain\nanemic. mostly indentation."))
+    assert s.result == "0%"
+    assert s.kind == "O−"
+    assert s.verdict == "anemic. mostly indentation."
+    let config = State.open("")
+    report(mut config, web.FetchReply.parse("200\n0\n0\n0\n0\norg/config\nmain\nterminal config anemia."))
+    assert config.result.is_empty()
+    assert config.error == "terminal config anemia. no measurable source bytes on main."
 }

@@ -10,6 +10,7 @@ export interface Score {
   totalBytes: number;
   bloodFiles: number;
   totalFiles: number;
+  verdict?: string;
 }
 
 /** Extensions treated as source code, excluding Blood (handled separately). */
@@ -93,11 +94,38 @@ function isRegularFile(entry: TreeEntry): boolean {
   );
 }
 
-export function score(entries: TreeEntry[]): Score {
+// Configuration affects the joke only. Never add its bytes to the source total.
+const CONFIG = new Set(["yaml", "yml", "toml", "ini", "cfg", "conf", "properties", "jsonc"]);
+const LOCKFILES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
+const LANGUAGE_VERDICTS = new Map<string, string>();
+for (const [extensions, verdict] of [
+  ["ts tsx mts cts", "all type. no Blood."],
+  ["js jsx mjs cjs", "pulse is undefined."],
+  ["py pyw pyi", "cold-blooded by nature."],
+  ["rs", "iron levels off the charts."],
+  ["go", "pulse checked. err != nil."],
+  ["java", "mostly caffeine."],
+  ["css scss sass less", "pale !important."],
+  ["html htm", "no body outside the tags."],
+  ["sql", "pulse returned NULL."],
+  ["c h", "pulse lost to a bad pointer."],
+  ["rb", "red, but only on the surface."],
+  ["sh bash zsh", "pulse exited with code 1."],
+  ["swift", "pulse unexpectedly nil."],
+  ["php", "still alive. somehow."],
+]) {
+  for (const ext of extensions.split(" ")) LANGUAGE_VERDICTS.set(ext, verdict);
+}
+
+export function score(entries: TreeEntry[], repo = ""): Score {
   let bloodBytes = 0;
   let totalBytes = 0;
   let bloodFiles = 0;
   let totalFiles = 0;
+  let configs = 0;
+  let yaml = 0;
+  const locks = new Set<string>();
+  const languageBytes = new Map<string, number>();
 
   for (const entry of entries) {
     if (!isRegularFile(entry) || isExcludedPath(entry.path)) continue;
@@ -105,7 +133,20 @@ export function score(entries: TreeEntry[]): Score {
     const base = entry.path.slice(entry.path.lastIndexOf("/") + 1);
     const ext = extensionOf(base);
     const isBlood = ext === "blood";
-    if (!isBlood && !SOURCE_EXTENSIONS.has(ext)) continue;
+    const name = base.toLowerCase();
+    if (LOCKFILES.has(name)) {
+      if (base === entry.path) locks.add(name.replace("bun.lockb", "bun.lock"));
+      continue;
+    }
+    if (!isBlood && !SOURCE_EXTENSIONS.has(ext)) {
+      if (entry.size && entry.size > 0 && (CONFIG.has(ext) ||
+          /^(package|tsconfig|jsconfig|composer|deno|.*[.]config)[.]json$/.test(name) ||
+          /^\.[a-z]+rc$/.test(name))) {
+        configs++;
+        if (ext === "yaml" || ext === "yml") yaml++;
+      }
+      continue;
+    }
 
     const rawSize = entry.size;
     const size =
@@ -113,6 +154,8 @@ export function score(entries: TreeEntry[]): Score {
         ? rawSize
         : 0;
 
+    const line = LANGUAGE_VERDICTS.get(ext);
+    if (line) languageBytes.set(line, (languageBytes.get(line) ?? 0) + size);
     totalFiles += 1;
     totalBytes += size;
     if (isBlood) {
@@ -121,5 +164,20 @@ export function score(entries: TreeEntry[]): Score {
     }
   }
 
-  return { bloodBytes, totalBytes, bloodFiles, totalFiles };
+  const result: Score = { bloodBytes, totalBytes, bloodFiles, totalFiles };
+  if (configs > 0 && (totalBytes === 0 || (configs > totalFiles && bloodBytes * 100 < totalBytes * 15))) {
+    result.verdict = yaml * 2 > configs ? "anemic. mostly indentation." : "terminal config anemia.";
+  } else if (totalBytes > 0) {
+    const slug = repo.toLowerCase();
+    if (slug === "designxdevelop/dxd-percent-blood") result.verdict = "drawing my own blood.";
+    else if (slug === "jquery/jquery") result.verdict = "no pulse. try .trigger().";
+    else if (/\b(dracula|vampire|nosferatu)\b/.test(slug)) result.verdict = "suspiciously thirsty.";
+    else if (bloodBytes === 0) {
+      if (locks.size > 1) result.verdict = "chronic dependency clot.";
+      else for (const [line, bytes] of languageBytes) {
+        if (bytes * 2 > totalBytes) result.verdict = line;
+      }
+    }
+  }
+  return result;
 }

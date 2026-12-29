@@ -135,6 +135,7 @@ describe("score", () => {
       totalBytes: 70,
       bloodFiles: 0,
       totalFiles: 7,
+      verdict: "all type. no Blood.",
     });
   });
 
@@ -172,5 +173,39 @@ describe("score", () => {
       bloodFiles: 0,
       totalFiles: 0,
     });
+  });
+});
+
+describe("diagnoses", () => {
+  test("YAML counts toward the diagnosis only", () => {
+    const files = [blob("ci.YML", 12), blob("deploy.yaml", 4)];
+    expect(score(files).verdict).toBe("anemic. mostly indentation.");
+    expect(score([...files, blob("app.py", 30)])).toEqual({
+      totalBytes: 30, totalFiles: 1, bloodBytes: 0, bloodFiles: 0,
+      verdict: "anemic. mostly indentation.",
+    });
+    expect(score([...files, blob("app.blood", 30)]).verdict).toBeUndefined();
+    expect(score([blob("a.toml", 1), blob("settings.ini", 2)]).verdict).toBe("terminal config anemia.");
+  });
+
+  test("excluded files and empty config do not trigger anemia", () => {
+    expect(score([blob("vendor/x.yml", 2), blob("ci.yml", 0), blob("pnpm-lock.yaml", 5),
+      blob("data.json", 15), blob("link.yaml", 2, "120000")]).verdict).toBeUndefined();
+  });
+
+  test("language variants combine by bytes, ties and mixed Blood keep the default", () => {
+    const files = [blob("a.ts", 3), blob("b.TSX", 3)];
+    expect(score([...files, blob("c.js", 5)]).verdict).toBe("all type. no Blood.");
+    expect(score([...files, blob("c.js", 6)]).verdict).toBeUndefined();
+    expect(score([...files, blob("c.blood", 1)]).verdict).toBeUndefined();
+  });
+
+  test("repo jokes and competing root locks take priority over language", () => {
+    const files = [blob("index.js", 30), blob("yarn.lock", 10)];
+    expect(score([...files, blob("example/bun.lock", 1)]).verdict).toBe("pulse is undefined.");
+    expect(score([...files, blob("bun.lock", 1)]).verdict).toBe("chronic dependency clot.");
+    expect(score(files, "jQuery/jquery").verdict).toBe("no pulse. try .trigger().");
+    expect(score(files, "org/dracula-theme").verdict).toBe("suspiciously thirsty.");
+    expect(score(files, "designxdevelop/dxd-percent-blood").verdict).toBe("drawing my own blood.");
   });
 });

@@ -6,7 +6,7 @@
 
 ## Run locally
 
-Use Blood 0.0.24, a matching `wasm-ld` (LLVM 21 here), Git 2.49+ and Bun 1.4.5.
+Use Blood 0.0.25, a matching `wasm-ld` (LLVM 21 here), Git 2.49+ and Bun 1.4.5.
 Set `BLOOD_WASM_LD` if the linker isn't on your PATH.
 
 ```sh
@@ -14,7 +14,8 @@ bun start
 ```
 
 Open http://127.0.0.1:4367. The first build downloads a pinned
-[blood-web](https://github.com/anomalyco/blood-web) checkout to `.blood-web/`.
+[blood-web](https://github.com/anomalyco/blood-web) checkout to `.blood-web/`. For an existing clean dependency checkout, run
+`git -C .blood-web fetch origin` then `git -C .blood-web switch --detach 49f7dca`.
 No credentials or npm dependencies required. After editing Blood, run
 `bun run build` and refresh. Restart Bun after changes to the server.
 
@@ -34,6 +35,15 @@ slip through. It doesn't apply `.gitattributes`. Empty or truncated samples get
 no percentage. GitHub normally allows 60 unauthenticated requests per IP per hour,
 roughly 30 complete tests. The tab keeps up to 32 successful results in memory
 for five minutes. Reload the page to force a fresh read.
+
+## Diagnoses
+
+Blood type always follows the exact source-byte ratio. The one-liner can also
+depend on the repository name, lockfiles, language mix or displayed percentage.
+A language needs more than half the source bytes and zero Blood to win.
+If recognized config files outnumber source files and Blood is below 15%,
+the report checks for config anemia. Config-only samples get a diagnosis
+without a percentage. These rules use the same tree, with no extra requests.
 
 ## Implementation and checks
 

@@ -13,7 +13,8 @@ export default {
     try {
       const r = await analyze(el.dataset.repo ?? "");
       const fields = [200, r.bloodBytes, r.totalBytes, r.bloodFiles, r.totalFiles, r.repo, r.branch];
-      if (r.verdict) fields.push(r.verdict);
+      if (r.verdict || r.artwork) fields.push(r.verdict ?? "");
+      if (r.artwork) fields.push(r.artwork);
       data = fields.join("\n");
       const ms = performance.now() - start;
       if (r.totalBytes === 0) {

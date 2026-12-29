@@ -11,6 +11,7 @@ pub struct State {
     result: str
     detail: str
     verdict: str
+    artwork: str
     kind: str
     reduced: bool
     target: u64
@@ -21,7 +22,7 @@ pub struct State {
 }
 
 pub fn State.open(_raw: str) -> State {
-    State { input: "", pending: false, example: false, error: "", result: "", detail: "", verdict: "",
+    State { input: "", pending: false, example: false, error: "", result: "", detail: "", verdict: "", artwork: "",
         kind: "", reduced: false, target: 0, start: -1.0, count: "", shown: 0, fluid: Fluid.new() }
 }
 
@@ -39,6 +40,7 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
     s.example = msg == Msg.Blood || msg == Msg.JQuery
     s.error = ""
     s.result = ""
+    s.artwork = ""
     s.count = ""
     match msg {
         .Edit => { s.input = ev.value.clone(); refresh(mut s, mut cmds); return true },
@@ -83,12 +85,14 @@ priv fn grouped(n: u64) -> str {
 }
 
 priv fn report(mut s: State, reply: web.FetchReply) {
+    s.artwork = ""
     if reply.status != 200u32 { s.error = reply.body.clone(); return }
     let fields = reply.body.split("\n")
-    if fields.len() != 6 && fields.len() != 7 { s.error = "unreadable sample. try again."; return }
+    if fields.len() < 6 || fields.len() > 8 { s.error = "unreadable sample. try again."; return }
     let blood = std.num.parse_u64(fields[0]) ?? 0u64
     let total = std.num.parse_u64(fields[1]) ?? 0u64
-    let custom = fields.len() == 7
+    let custom = fields.len() >= 7 && !fields[6].is_empty()
+    if fields.len() == 8 { s.artwork = fields[7].clone() }
     if total == 0 {
         if custom {
             s.error = "${fields[6]} no measurable source bytes on ${fields[5]}."
@@ -100,37 +104,39 @@ priv fn report(mut s: State, reply: web.FetchReply) {
     s.result = percent_text(blood, total)
     s.detail = "${fields[4]} @ ${fields[5]}\n${grouped(blood)} / ${grouped(total)} source bytes · ${fields[2]} / ${fields[3]} files"
     s.target = (blood * 10000 + total / 2) / total
-    let (kind, verdict) = diagnosis(blood, total)
+    let (kind, verdict, artwork) = diagnosis(blood, total)
+    // Repository illustrations take precedence over coincident percentage matches.
+    if s.artwork.is_empty() && !custom { s.artwork = move artwork }
     s.kind = move kind
     s.verdict = if custom { fields[6].clone() } else { move verdict }
 }
 
-priv fn diagnosis(blood: u64, total: u64) -> (str, str) {
-    if blood == 0 { return ("O−", "completely bloodless.") }
-    if blood * 100 < total { return ("O+", "we found a pulse.") }
+priv fn diagnosis(blood: u64, total: u64) -> (str, str, str) {
+    if blood == 0 { return ("O−", "completely bloodless.", "") }
+    if blood * 100 < total { return ("O+", "we found a pulse.", "") }
     // Match easter eggs to the displayed hundredths, keeping type thresholds exact.
     let shown = (blood * 10000 + total / 2) / total
     if blood * 10 < total {
-        if shown == 404 { return ("A−", "pulse not found.") }
-        return ("A−", "traces of life.")
+        if shown == 404 { return ("A−", "pulse not found.", "flatline") }
+        return ("A−", "traces of life.", "")
     }
     if blood * 4 < total {
-        if shown == 1337 { return ("A+", "elevated leetocytes.") }
-        return ("A+", "circulation improving.")
+        if shown == 1337 { return ("A+", "elevated leetocytes.", "pixel") }
+        return ("A+", "circulation improving.", "")
     }
     if blood * 2 < total {
-        if shown == 4200 { return ("B−", "the answer to life itself.") }
-        return ("B−", "could B better.")
+        if shown == 4200 { return ("B−", "the answer to life itself.", "orbit") }
+        return ("B−", "could B better.", "")
     }
     if blood * 4 < total * 3 {
-        if shown == 6660 { return ("B+", "cursed hematocrit.") }
-        return ("B+", "looking B positive.")
+        if shown == 6660 { return ("B+", "cursed hematocrit.", "cursed") }
+        return ("B+", "looking B positive.", "")
     }
     if blood < total {
-        if shown == 9999 { return ("AB−", "one drop short.") }
-        return ("AB−", "dangerously well typed.")
+        if shown == 9999 { return ("AB−", "one drop short.", "last-drop") }
+        return ("AB−", "dangerously well typed.", "")
     }
-    ("AB+", "pure Blood. universal donor.*")
+    ("AB+", "pure Blood. universal donor.*", "pure")
 }
 
 // Only the visual counter is transient. The live region always has the exact result.
@@ -263,4 +269,51 @@ test "tree diagnoses preserve scores and never invent a denominator" {
     report(mut config, web.FetchReply.parse("200\n0\n0\n0\n0\norg/config\nmain\nterminal config anemia."))
     assert config.result.is_empty()
     assert config.error == "terminal config anemia. no measurable source bytes on main."
+}
+
+test "special readings have distinct prints, including exact purity" {
+    assert diagnosis(404, 10000).2 == "flatline"
+    assert diagnosis(13374, 100000).2 == "pixel"
+    assert diagnosis(42, 100).2 == "orbit"
+    assert diagnosis(666, 1000).2 == "cursed"
+    assert diagnosis(9999, 10000).2 == "last-drop"
+    assert diagnosis(99999, 100000).2.is_empty()
+    assert diagnosis(100, 100).2 == "pure"
+}
+
+test "the print waits for the final reading, then clears on edit" {
+    let s = State.open("")
+    let cmds = web.Cmds.new<Msg>()
+    let body = "200\n42\n100\n1\n2\norg/vampire\nmain\nsuspiciously thirsty.\nvampire"
+    assert notify(mut s, .Port(web.PortEvent.parse("\nsample\n$body")), mut cmds)
+    let counting = web.View.new<Msg>()
+    draw(s, mut counting)
+    assert !counting.render_html(.Static).contains("prints.svg")
+    assert notify(mut s, .Media(2u32, true), mut cmds)
+    let done = web.View.new<Msg>()
+    draw(s, mut done)
+    assert done.render_html(.Static).contains("prints.svg#vampire")
+    assert s.result == "42%"
+    assert on(mut s, .Edit, web.Event.empty(), mut cmds)
+    assert s.artwork.is_empty()
+}
+
+test "a repository can decorate the default verdict without changing it" {
+    let s = State.open("")
+    report(mut s, web.FetchReply.parse("200\n83\n100\n1\n2\nanomalyco/blood\nmain\n\norigin"))
+    assert s.verdict == "dangerously well typed."
+    assert s.artwork == "origin"
+}
+
+test "the original donor wears a crown and ribbon at the actual blood type" {
+    let s = State.open("")
+    report(mut s, web.FetchReply.parse("200\n9629\n10000\n4\n5\nanomalyco/blood\nmain\nfirst Blood. the original donor.\norigin"))
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    let html = v.render_html(.Static)
+    assert html.contains("prints.svg#origin")
+    assert html.contains("prints.svg#first-blood")
+    assert html.contains("first Blood. the original donor.")
+    assert s.result == "96.29%"
+    assert s.kind == "AB−"
 }

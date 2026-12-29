@@ -55,7 +55,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                     v.span { v =>
                         v.attr("data-repo", s.input)
                         v.attr("data-example", if s.example { "yes" } else { "no" })
-                        v.hook_src("analyze", "/analyze.js?v=6")
+                        v.hook_src("analyze", "/analyze.js?v=7")
                         v.text("checking the default branch for signs of life…")
                     }
                 }
@@ -101,6 +101,20 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             v.span { v =>
                 v.class(if s.result.len() > 3 { "small" } else { "normal" })
                 v.text(if s.pending { "···" } else if s.result.is_empty() { "%" } else { reading.clone() })
+            }
+            // Only reveal the print once the counter reaches the final reading.
+            if !s.artwork.is_empty() && s.count.is_empty() {
+                v.svg_el("svg") { v =>
+                    v.class("print ${s.artwork}")
+                    v.attr("viewBox", "0 0 440 540")
+                    v.svg_el("use") { v => v.attr("href", "/prints.svg#${s.artwork}") }
+                    if s.artwork == "origin" {
+                        v.svg_el("use") { v =>
+                            v.class("ribbon")
+                            v.attr("href", "/prints.svg#first-blood")
+                        }
+                    }
+                }
             }
             if !s.result.is_empty() {
                 v.el("b") { v => v.class("type"); v.text(s.kind) }

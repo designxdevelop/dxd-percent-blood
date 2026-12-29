@@ -11,6 +11,7 @@ export interface Score {
   bloodFiles: number;
   totalFiles: number;
   verdict?: string;
+  artwork?: "anemia" | "vampire" | "archive" | "origin";
 }
 
 /** Extensions treated as source code, excluding Blood (handled separately). */
@@ -165,14 +166,22 @@ export function score(entries: TreeEntry[], repo = ""): Score {
   }
 
   const result: Score = { bloodBytes, totalBytes, bloodFiles, totalFiles };
-  if (configs > 0 && (totalBytes === 0 || (configs > totalFiles && bloodBytes * 100 < totalBytes * 15))) {
+  const slug = repo.toLowerCase();
+  if (totalBytes > 0 && slug === "anomalyco/blood") {
+    result.artwork = "origin";
+    result.verdict = "first Blood. the original donor.";
+  } else if (configs > 0 && (totalBytes === 0 || (configs > totalFiles && bloodBytes * 100 < totalBytes * 15))) {
+    result.artwork = "anemia";
     result.verdict = yaml * 2 > configs ? "anemic. mostly indentation." : "terminal config anemia.";
   } else if (totalBytes > 0) {
-    const slug = repo.toLowerCase();
     if (slug === "designxdevelop/dxd-percent-blood") result.verdict = "drawing my own blood.";
-    else if (slug === "jquery/jquery") result.verdict = "no pulse. try .trigger().";
-    else if (/\b(dracula|vampire|nosferatu)\b/.test(slug)) result.verdict = "suspiciously thirsty.";
-    else if (bloodBytes === 0) {
+    else if (slug === "jquery/jquery") {
+      result.verdict = "no pulse. try .trigger().";
+      result.artwork = "archive";
+    } else if (/\b(dracula|vampire|nosferatu)\b/.test(slug)) {
+      result.verdict = "suspiciously thirsty.";
+      result.artwork = "vampire";
+    } else if (bloodBytes === 0) {
       if (locks.size > 1) result.verdict = "chronic dependency clot.";
       else for (const [line, bytes] of languageBytes) {
         if (bytes * 2 > totalBytes) result.verdict = line;

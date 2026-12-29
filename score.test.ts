@@ -182,7 +182,7 @@ describe("diagnoses", () => {
     expect(score(files).verdict).toBe("anemic. mostly indentation.");
     expect(score([...files, blob("app.py", 30)])).toEqual({
       totalBytes: 30, totalFiles: 1, bloodBytes: 0, bloodFiles: 0,
-      verdict: "anemic. mostly indentation.",
+      verdict: "anemic. mostly indentation.", artwork: "anemia",
     });
     expect(score([...files, blob("app.blood", 30)]).verdict).toBeUndefined();
     expect(score([blob("a.toml", 1), blob("settings.ini", 2)]).verdict).toBe("terminal config anemia.");
@@ -198,6 +198,25 @@ describe("diagnoses", () => {
     expect(score([...files, blob("c.js", 5)]).verdict).toBe("all type. no Blood.");
     expect(score([...files, blob("c.js", 6)]).verdict).toBeUndefined();
     expect(score([...files, blob("c.blood", 1)]).verdict).toBeUndefined();
+  });
+
+  test("the original donor keeps its actual score and only matches the official repo", () => {
+    const files = [blob("main.blood", 83), blob("main.c", 17)];
+    expect(score(files, "AnomalyCo/Blood")).toEqual({
+      bloodBytes: 83, totalBytes: 100, bloodFiles: 1, totalFiles: 2,
+      artwork: "origin", verdict: "first Blood. the original donor.",
+    });
+    expect(score(files, "anomalyco/blood-web").artwork).toBeUndefined();
+    expect(score(files, "fork/blood").artwork).toBeUndefined();
+    expect(score([], "anomalyco/blood").artwork).toBeUndefined();
+  });
+
+  test("bag artwork follows the repository and respects config precedence", () => {
+    const files = [blob("main.ts", 20)];
+    expect(score(files, "jQuery/jquery").artwork).toBe("archive");
+    expect(score(files, "org/dracula-theme").artwork).toBe("vampire");
+    expect(score(files, "org/vampirebat").artwork).toBeUndefined();
+    expect(score([blob("ci.yml", 1)], "org/dracula").artwork).toBe("anemia");
   });
 
   test("repo jokes and competing root locks take priority over language", () => {

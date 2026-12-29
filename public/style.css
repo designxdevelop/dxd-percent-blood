@@ -37,7 +37,7 @@ button:disabled{cursor:wait}
 .examples button{min-height:36px}
 .report{margin-top:1.8em;overflow-wrap:anywhere;color:#e7e3df}
 .report strong{color:var(--link);font-size:1.45em}
-.report mark{font-size:.8em}
+.report mark{display:inline-block;font-size:.8em;line-height:1.3}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .reading{display:inline-grid;vertical-align:baseline;text-align:left}
 .reading span{grid-area:1/1}
@@ -92,3 +92,23 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:1em;fle
   form button{height:49px}
   .desk p{font-size:14px}
 }
+
+/* Each overprint shares the bag's viewBox and leaves the reading uncovered. */
+.print{position:absolute;inset:0;width:100%;height:100%;filter:url(#press)}
+@media(prefers-reduced-motion:no-preference){
+  .print{animation:imprint .32s ease-out}
+  .print.origin{transform-origin:57% 17%;animation:coronation .65s cubic-bezier(.22,.68,.36,1)}
+  .print .ribbon{transform-origin:47% 51%;animation:unfurl .38s .36s ease-out backwards}
+  .print.flatline{animation:skip .36s steps(1)}
+  .print.pixel{animation:imprint .4s steps(4)}
+  .print.archive,.print.anemia{animation:stamp .38s ease-out}
+  .print.archive{transform-origin:27.5% 18.3%}
+  .print.anemia{transform-origin:48% 50%}
+  .print.last-drop{transform-origin:50% 79%;animation:drip .65s ease-out}
+}
+@keyframes imprint{from{transform:translateY(7px);opacity:0}65%{transform:translateY(-2px);opacity:1}}
+@keyframes coronation{from{transform:translateY(-12%) rotate(-15deg);opacity:0}50%{transform:translateY(1.5%) rotate(4deg);opacity:1}75%{transform:translateY(-1%) rotate(-2deg)}}
+@keyframes unfurl{from{transform:scaleX(.06);opacity:0}70%{transform:scaleX(1.06);opacity:1}}
+@keyframes skip{0%,40%{transform:translateX(6px)}20%,55%{transform:translateX(-3px)}75%{transform:none}}
+@keyframes stamp{from{transform:scale(1.22);opacity:0}45%{transform:scale(.97);opacity:1}70%{transform:scale(1.02)}}
+@keyframes drip{from{transform:scale(.3)}55%{transform:scale(.93,1.1)}76%{transform:scale(1.06,.95)}}

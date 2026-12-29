@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 540">
+  <!-- Overprints for bag.svg. The label rotates around (220,210), the loose tube hangs at (222,428). -->
+  <defs>
+    <path id="spark" d="M0-18Q2-2 13 0Q2 2 0 18Q-2 2-13 0Q-2-2 0-18Z"/>
+    <path id="bat" d="M0 0Q-26-54-70-63L-69-75L-80-66Q-98-66-109-54Q-68-53-97 38Q-62 13-51 58Q-29 30-7 79L-1 54Q-17 21-44 36Q-54 8-84 18Q-65-25-75-49Q-33-41 0 25Z"/>
+    <path id="feather" d="M0 0C-42-1-79-35-96-65Q-102-33-61-7Q-86-17-98-34Q-95-6-57 8Q-79 5-91-4Q-82 18-49 22Q-64 25-78 21Q-65 40-36 37Q-50 42-60 41Q-40 59-5 50Z"/>
+    <path id="heart" d="M0 5H5V0H15V5H20V0H30V5H35V15H30V20H25V25H20V30H15V25H10V20H5V15H0Z"/>
+    <g id="horn">
+      <path d="M0 0Q-67-18-52-85Q-38-34 30-22L28-12Z" fill="#dc1f3a" stroke="#090909" stroke-width="4"/>
+      <path d="M-46-60Q-43-25-9-13Q-39-30-46-60" fill="#e9e3d8"/>
+      <path d="M-28-12L-18-41M-11-5L5-32M-41-26L-35-49" fill="none" stroke="#090909" stroke-width="3"/>
+    </g>
+  </defs>
+
+  <g id="vampire" fill="#dc1f3a">
+    <use href="#bat" transform="translate(111 177) rotate(10) scale(.87 1.06)"/>
+    <use href="#bat" transform="translate(345 220) rotate(8) scale(-.75 1.06)"/>
+    <path d="M42 125Q52 150 60 204M45 126Q81 162 92 214M394 161Q386 187 373 239M391 165Q363 199 352 249" fill="none" stroke="#dc1f3a" stroke-width="3"/>
+    <g transform="rotate(11 220 210)">
+      <path d="M155 79L205 99Q170 117 155 79M285 79L235 99Q270 117 285 79"/>
+      <path d="M161 291H194L174 338ZM246 291H279L266 338Z" fill="#e9e3d8" stroke="#0c0c0c" stroke-width="4"/>
+      <path d="M171 320L175 332L180 320L176 324ZM260 319L266 333L269 317L265 323Z"/>
+    </g>
+    <path d="M241 347Q227 368 241 369Q254 369 241 347"/>
+  </g>
+
+  <g id="archive" transform="translate(121 99) rotate(-18)" fill="#e9e3d8">
+    <circle r="56" fill="#0c0c0c" stroke="#0c0c0c" stroke-width="7"/>
+    <circle r="54" fill="#be142d" stroke="#e9e3d8" stroke-width="3"/>
+    <circle r="47" fill="none" stroke="#e9e3d8" stroke-width="2" stroke-dasharray="2 3"/>
+    <path d="M15-14C9-29-18-24-16-10C-14 4 18-6 16 9C14 22-11 22-17 10M0-31V26" fill="none" stroke="#e9e3d8" stroke-width="7"/>
+    <text y="39" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" letter-spacing="1">2006</text>
+    <use href="#spark" transform="translate(-34 -2) scale(.5)"/>
+    <use href="#spark" transform="translate(34 -2) scale(.5)"/>
+  </g>
+
+  <g id="origin" fill="#e9e3d8" transform="translate(-2 10)">
+    <g transform="rotate(11 220 210)" stroke="#0c0c0c" stroke-width="4">
+      <path d="M144 17L189 48L220 3L252 48L296 17L273 81H167Z"/>
+      <path d="M167 81H273V95H167Z"/>
+      <path fill="#dc1f3a" d="M220 34Q214 46 208 53A12 12 0 1 0 232 53Q226 46 220 34Z"/>
+      <path d="M177 57L191 65M263 57L249 65" stroke-width="5"/>
+    </g>
+    <use href="#spark" x="114" y="31"/>
+    <use href="#spark" x="382" y="92"/>
+    <use href="#spark" transform="translate(361 36) scale(.65)"/>
+  </g>
+
+  <g id="first-blood" transform="rotate(11 220 210)">
+    <g stroke="#100e0c" stroke-width="4" stroke-linejoin="round">
+      <path fill="#a20e24" d="M143 269H82L97 289L82 310H143ZM297 269H358L343 289L358 310H297Z"/>
+      <path fill="#710c1c" d="M113 291L143 310V286ZM327 291L297 310V286Z"/>
+      <path fill="#dc1f3a" d="M113 250H327V291H113Z"/>
+    </g>
+    <text x="220" y="279" text-anchor="middle" fill="#e9e3d8" font-family="monospace" font-size="24" font-weight="bold" letter-spacing="2">FIRST BLOOD</text>
+  </g>
+
+  <g id="anemia" transform="rotate(11 220 210)">
+    <g stroke="#dc1f3a" stroke-width="3" fill="none">
+      <path d="M149 88V102H180V116H215M230 116H268M197 88H239"/>
+      <path stroke-dasharray="3 4" d="M149 107V124M180 81V98M216 96V109"/>
+    </g>
+    <g transform="rotate(-19 220 272)">
+      <rect x="132" y="253" width="176" height="43" fill="#e9e3d8" stroke="#100e0c" stroke-width="4"/>
+      <rect x="138" y="258" width="164" height="33" fill="none" stroke="#bd102b" stroke-width="3"/>
+      <text x="221" y="285" fill="#bd102b" font-family="monospace" font-weight="bold" letter-spacing="4" text-anchor="middle" font-size="29">ANEMIC</text>
+    </g>
+  </g>
+
+  <g id="flatline">
+    <g transform="rotate(11 220 210)">
+      <path fill="#e9e3d8" d="M154 253H286V288H154Z"/>
+      <path d="M157 272H174L180 266L186 274L193 255L201 284L207 272H281" fill="none" stroke="#c71630" stroke-width="4"/>
+    </g>
+    <path d="M143 393Q128 439 93 412Q83 400 104 398Q148 402 142 380" stroke="#e9e3d8" fill="none" stroke-width="3"/>
+    <g transform="translate(100 408) rotate(-28)">
+      <path d="M16-11V11L-4 29H-89V-29H-4Z" fill="#e9e3d8" stroke="#0c0c0c" stroke-width="4"/>
+      <circle r="6" fill="#0c0c0c"/>
+      <text x="-80" y="15" font-family="monospace" font-weight="bold" fill="#c71630" font-size="42">404</text>
+    </g>
+  </g>
+
+  <g id="pixel" fill="#ff4258" transform="rotate(11 220 210)">
+    <use href="#heart" x="157" y="83"/>
+    <use href="#heart" x="203" y="83"/>
+    <use href="#heart" x="249" y="83" fill="none" stroke="#ff4258" stroke-width="3"/>
+    <path fill="#e9e3d8" d="M162 88H167V93H162ZM208 88H213V93H208Z"/>
+    <path d="M70 123H81V134H70ZM50 145H58V153H50ZM58 107H65V114H58ZM361 233H377V249H361ZM390 254H399V263H390ZM371 267H378V274H371Z"/>
+  </g>
+
+  <g id="orbit" fill="#e9e3d8">
+    <g transform="translate(330 95) rotate(-23)">
+      <circle r="47" fill="#0c0c0c" stroke="#0c0c0c" stroke-width="5"/>
+      <path d="M-42-7A43 43 0 0 1 42-7Q26 1-42-7M-39 13Q6 22 39 13A42 42 0 0 1-39 13" fill="#dc1f3a"/>
+      <path d="M-33-24Q-19-18 7-18M-22 26Q-7 31 18 28" fill="none" stroke="#0c0c0c" stroke-width="4"/>
+      <path d="M-48-11C-167 14 162 14 48-11C108-9 90 15 0 13C-87 14-109-8-48-11"/>
+    </g>
+    <use href="#spark" x="104" y="72"/>
+    <use href="#spark" x="390" y="186"/>
+    <use href="#spark" transform="translate(395 32) scale(.7)"/>
+    <use href="#spark" transform="translate(60 106) scale(.65)"/>
+    <g transform="rotate(11 220 210)">
+      <path d="M154 255H286V287H154Z"/>
+      <text x="220" y="277" fill="#0c0c0c" text-anchor="middle" font-family="monospace" font-size="18" font-weight="bold">DON'T PANIC</text>
+    </g>
+  </g>
+
+  <g id="cursed">
+    <use href="#horn" transform="translate(158 83) rotate(4) scale(1 .81)"/>
+    <use href="#horn" transform="translate(331 114) rotate(14) scale(-1 .81)"/>
+    <path d="M296 320C401 361 427 291 394 241" fill="none" stroke="#dc1f3a" stroke-width="9"/>
+    <path d="M410 214L377 227L378 274L397 247L426 246Z" fill="#dc1f3a"/>
+    <path d="M379 227L393 240L400 236" fill="none" stroke="#090909" stroke-width="3"/>
+  </g>
+
+  <g id="last-drop" fill="#ff4258">
+    <path d="M222 423C213 449 195 458 195 475A27 27 0 1 0 249 475C249 458 231 449 222 423Z" stroke="#090909" stroke-width="6"/>
+    <path d="M213 459Q196 479 218 489Q208 477 213 459" fill="#e9e3d8"/>
+    <path d="M171 460L183 465M173 502L184 492M272 451L261 461M276 487L261 482" stroke="#ff4258" stroke-width="4"/>
+  </g>
+
+  <g id="pure" fill="#e9e3d8">
+    <use href="#feather" transform="translate(111 169) rotate(9)"/>
+    <use href="#feather" transform="translate(345 210) rotate(12) scale(-.80 1)"/>
+    <ellipse cx="254" cy="34" rx="80" ry="17" transform="rotate(11 254 34)" fill="none" stroke="#e9e3d8" stroke-width="6"/>
+    <use href="#spark" x="120" y="64"/>
+    <use href="#spark" x="389" y="102"/>
+    <use href="#spark" transform="translate(35 245) scale(.75)"/>
+    <use href="#spark" transform="translate(384 292) scale(.75)"/>
+  </g>
+</svg>

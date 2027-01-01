@@ -1,3 +1,6 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { handleLeaderboardApi, type LeaderboardDb } from "./leaderboard";
 import { handleApiRequest, type AuthEnv } from "./oauth";
 
 const assets = new Map(Array.from(new Bun.Glob("*").scanSync("public"), name => [
@@ -12,15 +15,26 @@ const env: AuthEnv = {
   APP_ORIGIN: process.env.APP_ORIGIN,
 };
 
+mkdirSync(".data", { recursive: true });
+const sqlite = new Database(".data/leaderboard.sqlite", { create: true });
+const db: LeaderboardDb = {
+  exec: async (sql) => { sqlite.exec(sql); },
+  all: async <T>(sql: string, ...params: unknown[]) => sqlite.prepare(sql).all(...params) as T[],
+  run: async (sql, ...params) => { sqlite.prepare(sql).run(...params); },
+};
+
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 4367,
   idleTimeout: 40,
   maxRequestBodySize: 2048,
   async fetch(req) {
-    const api = await handleApiRequest(req, env);
-    if (api) return api;
+    const auth = await handleApiRequest(req, env);
+    if (auth) return auth;
     const { pathname } = new URL(req.url);
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      return handleLeaderboardApi(req, db);
+    }
     const asset = assets.get(pathname);
     if (asset && req.method === "GET") return new Response(Bun.file(asset), {
       headers: { "Cache-Control": "no-cache", "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.github.com; base-uri 'none'" },

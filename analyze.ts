@@ -2,8 +2,19 @@ import { analyze, RepoError } from "./github";
 import type {} from "./analytics";
 
 type AnalysisResult = Awaited<ReturnType<typeof analyze>>;
+type Completed = { repo: string; bloodBytes: number; totalBytes: number };
 
 const samples = new Map<string, { expires: number; value: AnalysisResult }>();
+
+function recordCheck(check: Completed) {
+  void fetch("/api/checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(check),
+  }).then((response) => {
+    if (response.ok) window.dispatchEvent(new Event("blood:leaderboard-updated"));
+  }).catch(() => {});
+}
 
 function cacheKey(input: string): string {
   const cleaned = input
@@ -86,6 +97,7 @@ async function cachedRun(input: string, authed: boolean, onExpired: () => void):
 export default {
   async mounted(el: HTMLElement, ctx: { push(event: string, data: string): void }) {
     let data: string;
+    let completed: Completed | undefined;
     const rawSource = el.dataset.source;
     const source = rawSource === "example" || rawSource === "picker" ? rawSource : "manual";
     const authed = el.dataset.authed === "yes";
@@ -102,6 +114,7 @@ export default {
       } else {
         const result = r.bloodBytes === 0 ? "zero" : r.bloodBytes === r.totalBytes ? "pure" : "mixed";
         window.captureBlood?.({ name: "blood_test_completed", source, result, ms });
+        completed = { repo: r.repo, bloodBytes: r.bloodBytes, totalBytes: r.totalBytes };
       }
     } catch (e) {
       data = e instanceof RepoError ? `${e.status}\n${e.message}` : "500\nSample lost. Try again.";
@@ -113,5 +126,6 @@ export default {
       });
     }
     if (el.isConnected) ctx.push("sample", data);
+    if (completed) recordCheck(completed);
   },
 };

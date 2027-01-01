@@ -4,7 +4,8 @@
   "scripts": {
     "build": "sh build.sh",
     "build:cf": "sh build.sh && bun build-cf.ts",
-    "start": "sh build.sh && bun server.ts"
+    "start": "sh build.sh && bun server.ts",
+    "deploy": "sh build.sh && bun build-cf.ts && npx cf deploy --prebuilt"
   },
   "devDependencies": {
     "cf": "^1.4.0"

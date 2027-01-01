@@ -25,6 +25,7 @@
   <script type="module" src="/analytics.js"></script>
   <script type="module" src="/blood-gpu.js"></script>
   <script type="module" src="/blood-dom.js"></script>
+  <script type="module" src="/leaderboard.js"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="filters">
@@ -33,10 +34,26 @@
       <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
     </filter>
   </svg>
-  <header><a href="https://blood-lang.org/">blood-lang.org ↗</a></header>
+  <header>
+    <a href="#leaderboard">leaderboard ↓</a>
+    <a href="https://blood-lang.org/">blood-lang.org ↗</a>
+  </header>
   <main>
     <div data-bw-island="percent" data-bw-src="/app.wasm?v=5" data-bw-mode="mount"></div>
     <noscript>Enable JavaScript and WebAssembly to run the Blood test.</noscript>
+    <section class="board" id="leaderboard" aria-labelledby="board-title">
+      <div class="board-head">
+        <h2 id="board-title">Leaderboard</h2>
+        <p class="board-stats" id="board-stats">public specimens, ranked.</p>
+      </div>
+      <div class="board-tabs" role="group" aria-label="Leaderboard ordering">
+        <button type="button" class="tab" id="sort-percent" aria-pressed="true">highest blood %</button>
+        <button type="button" class="tab" id="sort-checks" aria-pressed="false">most checked</button>
+      </div>
+      <div class="board-body" id="board-body" aria-live="polite">
+        <p class="board-empty">loading the blood bank…</p>
+      </div>
+    </section>
     <details>
       <summary>how it works</summary>
       <p><b>.blood bytes ÷ all recognized source bytes × 100.</b> We read file sizes from the public GitHub tree on the default branch. Your code stays on GitHub.</p>
@@ -45,7 +62,7 @@
       <p>Without signing in, your browser asks GitHub directly (each new test uses two requests). Optional lab check-in uses read-only public GitHub OAuth (no private repos, no write access) stored in an encrypted HttpOnly cookie so you can pick from your public repos and use GitHub’s higher authenticated rate limit. This tab reuses successful results for five minutes. Reload to draw a fresh sample.</p>
       <p>Repo blood types start at 0% (O−), any trace (O+), 1% (A−), 10% (A+), 25% (B−), 50% (B+), 75% (AB−) and 100% (AB+). We use the unrounded result.</p>
       <p>* Not medically accurate. Barely computer science.</p>
-      <p>We use PostHog to count visits and test outcomes. We don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>
+      <p>Completed tests add the public repository’s name, highest Blood percentage and check count to the public leaderboard. We use PostHog to count visits and test outcomes, but we don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>
     </details>
     <footer>
       <span>built with <a href="https://github.com/anomalyco/blood-web">blood-web ↗</a> · <a href="https://github.com/designxdevelop/dxd-percent-blood">source ↗</a></span>

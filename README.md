@@ -70,7 +70,7 @@ bun run build
 blood check app
 blood lint app
 blood test app --engine native
-bun test github.test.ts oauth.test.ts score.test.ts analytics.test.ts
+bun test github.test.ts oauth.test.ts leaderboard.test.ts score.test.ts analytics.test.ts
 ```
 
 For a production build check, install Node.js and run `npm ci`, then:
@@ -82,6 +82,19 @@ npx cf deploy --prebuilt --dry-run
 
 The checked-in domain is specific to Design X Develop; change it and the social
 metadata for forks.
+
+## Leaderboard
+
+Every completed test posts its public `owner/repo`, blood bytes and source bytes
+to `POST /api/checks`. The Worker records the check count and keeps the highest
+Blood percentage ever measured for that repo. `GET /api/leaderboard` returns the
+top 25 repos by highest percentage and by check count, plus overall totals. The
+page shows both orderings. Repo names are matched case-insensitively. Failed
+tests and repositories with no measurable source are not added. Locally, the Bun
+server keeps the same data in `.data/leaderboard.sqlite`; production uses D1
+(`blood-leaderboard`) and the Worker in `worker.ts`. The first production deploy
+provisions the `blood-leaderboard` database if it does not exist, and the Worker
+creates its table on first use.
 
 ## Optional production analytics
 
@@ -97,4 +110,7 @@ per nonempty submission, including cache hits. Filter `app = percent-blood`.
 Break down by `source` (manual, example or picker), `result` (zero, mixed or pure) or
 failure `status` (204 means no measurable code). `duration_ms` excludes animation.
 The completion rate is completed events divided by starts. No repo, branch, input
-text, cookies, session replay or person profiles are collected by the integration.
+text, cookies, session replay or person profiles are collected by the PostHog
+integration. The public leaderboard is separate from PostHog and stores only the
+public repo name, check count, best blood/source byte totals and last-checked
+time; the app does not store IP addresses or pasted URLs.

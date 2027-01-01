@@ -8,10 +8,12 @@ export default defineConfig({
     domains: ["blood.designxdevelop.com"],
     workersDev: false,
     assets: {
+      notFoundHandling: "none",
       runWorkerFirst: ["/auth/*", "/api/*"],
     },
     env: {
       ASSETS: bindings.assets(),
+      DB: bindings.d1({ name: "blood-leaderboard" }),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
     },

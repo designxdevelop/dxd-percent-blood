@@ -3,6 +3,7 @@
   "type": "module",
   "scripts": {
     "build": "sh build.sh",
+    "build:cf": "sh build.sh && bun build-cf.ts",
     "start": "sh build.sh && bun server.ts"
   },
   "devDependencies": {

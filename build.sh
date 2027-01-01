@@ -8,6 +8,7 @@ test "$(git -C .blood-web rev-parse HEAD)" = "$rev" || { echo "Expected blood-we
 cp .blood-web/js/blood-dom.min.js public/blood-dom.js
 cp .blood-web/js/blood-gpu.min.js public/blood-gpu.js
 bun build analyze.ts --target browser --outfile public/analyze.js
+bun build checkin.ts --target browser --outfile public/checkin.js
 bun -e 'const token = process.env.PUBLIC_POSTHOG_TOKEN ?? ""; const region = process.env.PUBLIC_POSTHOG_REGION ?? "us"; if (token && (!/^phc_[a-zA-Z0-9_-]+$/.test(token) || !["us","eu"].includes(region))) throw Error("Expected public PostHog project token and region"); const output = await Bun.build({entrypoints:["analytics.ts"],outdir:"public",target:"browser",define:{"process.env.PUBLIC_POSTHOG_TOKEN":JSON.stringify(token),"process.env.PUBLIC_POSTHOG_REGION":JSON.stringify(region)}}); if (!output.success) throw new AggregateError(output.logs)'
 if [ -x target/wasm-ld ]; then export BLOOD_WASM_LD="${BLOOD_WASM_LD:-$PWD/target/wasm-ld}"; fi
 # Embed the fragment program in the island, with no extra browser request.

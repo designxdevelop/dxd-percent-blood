@@ -9,6 +9,7 @@ node_modules/
 dist/
 public/blood-dom.js
 public/analyze.js
+public/checkin.js
 public/analytics.js
 public/blood-gpu.js
 .env*

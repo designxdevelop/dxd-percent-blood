@@ -1,28 +1,116 @@
-import { cachedAnalyzer, RepoError } from "./github";
+import { analyze, RepoError } from "./github";
 import type {} from "./analytics";
 
-const analyze = cachedAnalyzer();
+type AnalysisResult = Awaited<ReturnType<typeof analyze>>;
 
-// One blood-web hook per pending sample. GitHub applies the visitor's IP quota.
+const samples = new Map<string, { expires: number; value: AnalysisResult }>();
+
+function cacheKey(input: string): string {
+  const cleaned = input
+    .trim()
+    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "");
+  return cleaned.toLowerCase();
+}
+
+async function analyzeViaServer(input: string): Promise<AnalysisResult> {
+  const res = await fetch(`/api/analyze?repo=${encodeURIComponent(input)}`, {
+    method: "GET",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    const msg = typeof body?.error === "string" && body.error
+      ? body.error
+      : "GitHub could not complete the request.";
+    throw new RepoError(res.status, msg);
+  }
+  if (
+    !body ||
+    typeof body.repo !== "string" ||
+    typeof body.branch !== "string" ||
+    typeof body.bloodBytes !== "number" ||
+    typeof body.totalBytes !== "number" ||
+    typeof body.bloodFiles !== "number" ||
+    typeof body.totalFiles !== "number"
+  ) {
+    throw new RepoError(502, "GitHub returned an unreadable response.");
+  }
+  return {
+    repo: body.repo,
+    branch: body.branch,
+    bloodBytes: body.bloodBytes,
+    totalBytes: body.totalBytes,
+    bloodFiles: body.bloodFiles,
+    totalFiles: body.totalFiles,
+  };
+}
+
+async function cachedRun(input: string, authed: boolean, onExpired: () => void): Promise<AnalysisResult> {
+  const key = cacheKey(input);
+  const now = Date.now();
+  const hit = samples.get(key);
+  if (hit && hit.expires > now) return hit.value;
+
+  let value: AnalysisResult;
+  if (authed) {
+    try {
+      value = await analyzeViaServer(input);
+    } catch (err) {
+      if (err instanceof RepoError && err.status === 401) {
+        onExpired();
+        value = await analyze(input);
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    value = await analyze(input);
+  }
+
+  samples.delete(key);
+  if (samples.size >= 32) samples.delete(samples.keys().next().value!);
+  samples.set(key, { value, expires: Date.now() + 300_000 });
+  return value;
+}
+
+// One blood-web hook per pending sample. Signed-out checks use the visitor's IP quota;
+// checked-in sessions use their GitHub OAuth quota through /api/analyze.
 export default {
   async mounted(el: HTMLElement, ctx: { push(event: string, data: string): void }) {
     let data: string;
-    const source = el.dataset.example === "yes" ? "example" : "manual";
+    const rawSource = el.dataset.source;
+    const source = rawSource === "example" || rawSource === "picker" ? rawSource : "manual";
+    const authed = el.dataset.authed === "yes";
     const start = performance.now();
-    window.captureBlood?.({name: "blood_test_started", source});
+    window.captureBlood?.({ name: "blood_test_started", source });
     try {
-      const r = await analyze(el.dataset.repo ?? "");
+      const r = await cachedRun(el.dataset.repo ?? "", authed, () => {
+        if (el.isConnected) ctx.push("expired", "");
+      });
       data = [200, r.bloodBytes, r.totalBytes, r.bloodFiles, r.totalFiles, r.repo, r.branch].join("\n");
       const ms = performance.now() - start;
       if (r.totalBytes === 0) {
-        window.captureBlood?.({name: "blood_test_failed", source, status: 204, ms});
+        window.captureBlood?.({ name: "blood_test_failed", source, status: 204, ms });
       } else {
         const result = r.bloodBytes === 0 ? "zero" : r.bloodBytes === r.totalBytes ? "pure" : "mixed";
-        window.captureBlood?.({name: "blood_test_completed", source, result, ms});
+        window.captureBlood?.({ name: "blood_test_completed", source, result, ms });
       }
     } catch (e) {
       data = e instanceof RepoError ? `${e.status}\n${e.message}` : "500\nSample lost. Try again.";
-      window.captureBlood?.({name: "blood_test_failed", source, status: e instanceof RepoError ? e.status : 500, ms: performance.now() - start});
+      window.captureBlood?.({
+        name: "blood_test_failed",
+        source,
+        status: e instanceof RepoError ? e.status : 500,
+        ms: performance.now() - start,
+      });
     }
     if (el.isConnected) ctx.push("sample", data);
   },

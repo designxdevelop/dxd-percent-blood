@@ -26,7 +26,12 @@ form{margin-top:3em}
 label{position:relative;display:block;width:fit-content;text-transform:uppercase;letter-spacing:.06em;padding-bottom:6px;font-size:.94em}
 label:after{inset:auto 0 0;height:3px;z-index:0}
 .row{display:flex;gap:12px;margin-top:16px}
+.field{display:flex;align-items:center;flex:1;min-width:0;background:#191919;padding-left:20px}
+.field:focus-within{outline:2px dashed #fff;outline-offset:5px}
+.prefix{color:var(--muted);white-space:nowrap;user-select:none;font-size:16px;flex-shrink:0}
 input{min-width:0;width:100%;background:#191919;color:white;padding:16px 20px;caret-color:var(--link);font-size:16px}
+.field input{background:transparent;padding:16px 20px 16px 0}
+.field input:focus-visible{outline:none}
 input::placeholder{color:#929292}
 form button{padding:0 1.4em;white-space:nowrap;font-size:1.05em;letter-spacing:.015em}
 form button:hover:before{background:var(--link)}
@@ -35,6 +40,27 @@ button:active{transform:translateY(2px)}
 button:disabled{cursor:wait}
 .examples{display:flex;flex-wrap:wrap;align-items:center;gap:0 1.3em;margin-top:1em;color:var(--muted)}
 .examples button{min-height:36px}
+.checkin{margin-top:.6em}
+.checkin-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.35em 1.2em;color:var(--muted);font-size:.93em}
+.checkin-label,.checkin-id{color:#cfcac3}
+.checkin-link,.checkin-action{min-height:32px;display:inline-flex;align-items:center;color:var(--link)}
+.checkin-link:hover,.checkin-action:hover{color:white}
+.checkin-out{min-height:32px;color:var(--muted);font-size:.92em}
+.checkin-out:hover{color:white}
+.checkin-hint{color:#777;font-size:.86em}
+.checkin-notice{margin:.45em 0 0;color:#c9c4be;font-size:.88em}
+.chart{margin-top:.85em;border:1px solid #2a2425;background:#131112;padding:12px}
+.chart-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.chart-head input{padding:10px 12px;font-size:14px;background:#1b191a}
+.chart-refresh{color:var(--muted);font-size:.85em;padding:6px 4px;white-space:nowrap}
+.chart-refresh:hover{color:white}
+.chart-list{display:flex;flex-direction:column;gap:2px;max-height:228px;overflow-y:auto;padding-right:2px}
+.repo-item{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:8px 10px;color:#e7e3df;font-size:.9em;border-radius:2px}
+.repo-item:hover,.repo-item:focus-visible{background:#21191b;color:white}
+.repo-item:active{transform:none}
+.repo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.repo-meta{color:var(--muted);font-size:.82em;white-space:nowrap;flex-shrink:0}
+.chart-status{margin:4px 0;color:var(--muted);font-size:.88em}
 .report{margin-top:1.8em;overflow-wrap:anywhere;color:#e7e3df}
 .report strong{color:var(--link);font-size:1.45em}
 .report mark{font-size:.8em}
@@ -66,7 +92,9 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:1em;fle
 @media(max-width:1100px){
   main{width:90%}
   form button{padding:0 1em}
+  .field{padding-left:12px}
   input{padding:15px 12px}
+  .field input{padding:15px 12px 15px 0}
 }
 @media(max-width:900px){
   .lab{grid-template-columns:65% 35%}
@@ -89,6 +117,9 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:1em;fle
 }
 @media(max-width:520px){
   .row{display:grid;gap:10px}
+  .field{padding-left:12px}
+  .prefix,.field input{font-size:14px}
   form button{height:49px}
   .desk p{font-size:14px}
+  .checkin-bar{gap:.2em .9em;font-size:.86em}
 }

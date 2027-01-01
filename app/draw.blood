@@ -24,16 +24,25 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 }
                 v.div { v =>
                     v.class("row")
-                    v.input { v =>
-                        v.attr("id", "url")
-                        v.attr("autocomplete", "off")
-                        v.attr("autocapitalize", "none")
-                        v.attr("spellcheck", "false")
-                        v.attr("maxlength", "300")
-                        v.bool_attr("readonly", s.pending)
-                        v.placeholder("https://github.com/owner/repo")
-                        v.value_prop(s.input)
-                        v.on_input(.Edit)
+                    v.div { v =>
+                        v.class("field")
+                        v.span { v =>
+                            v.class("prefix")
+                            v.attr("aria-hidden", "true")
+                            v.text("https://github.com/")
+                        }
+                        v.input { v =>
+                            v.attr("id", "url")
+                            v.attr("aria-label", "GitHub owner and repository")
+                            v.attr("autocomplete", "off")
+                            v.attr("autocapitalize", "none")
+                            v.attr("spellcheck", "false")
+                            v.attr("maxlength", "300")
+                            v.bool_attr("readonly", s.pending)
+                            v.placeholder("owner/repo")
+                            v.value_prop(s.input)
+                            v.on_input(.Edit)
+                        }
                     }
                     v.button { v =>
                         v.type_attr("submit")
@@ -49,13 +58,144 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 v.button { v => v.on_click(.JQuery); v.bool_attr("disabled", s.pending); v.text("jquery/jquery") }
             }
             v.div { v =>
+                v.attr("id", "checkin-hook")
+                v.class("checkin")
+                v.hook_src("checkin", "/checkin.js?v=5")
+                if !s.user.is_empty() {
+                    v.div { v =>
+                        v.class("checkin-bar")
+                        v.span { v =>
+                            v.class("checkin-id")
+                            v.text("checked in · @${s.user}")
+                        }
+                        v.button { v =>
+                            v.type_attr("button")
+                            v.class("checkin-action")
+                            v.attr("aria-expanded", if s.repos_open { "true" } else { "false" })
+                            v.on_click(.ToggleRepos)
+                            if s.repos_loading {
+                                v.text(if s.repos_open { "hide chart" } else { "pulling chart…" })
+                            } else if s.repos_open {
+                                v.text("hide repos")
+                            } else if s.repos.len() > 0u64 {
+                                v.text("select repo (${s.repos.len()})")
+                            } else {
+                                v.text("select repo")
+                            }
+                        }
+                        v.button { v =>
+                            v.type_attr("button")
+                            v.class("checkin-out")
+                            v.on_click(.CheckOut)
+                            v.text("check out")
+                        }
+                    }
+                    if s.repos_open {
+                        v.div { v =>
+                            v.class("chart")
+                            if s.repos_loading {
+                                v.p { v => v.class("chart-status"); v.text("pulling your public repos from GitHub…") }
+                            } else if !s.repos_error.is_empty() {
+                                v.div { v =>
+                                    v.class("chart-status")
+                                    v.text("${s.repos_error} ")
+                                    v.button { v => v.type_attr("button"); v.on_click(.ReloadRepos); v.text("retry") }
+                                }
+                            } else if s.repos.is_empty() {
+                                v.p { v => v.class("chart-status"); v.text("no public repos on file.") }
+                            } else {
+                                v.div { v =>
+                                    v.class("chart-head")
+                                    v.input { v =>
+                                        v.attr("type", "search")
+                                        v.attr("aria-label", "Filter your public repositories")
+                                        v.attr("autocomplete", "off")
+                                        v.attr("autocapitalize", "none")
+                                        v.attr("spellcheck", "false")
+                                        v.placeholder("filter your public repos…")
+                                        v.value_prop(s.repo_filter)
+                                        v.on_input(.FilterRepos)
+                                    }
+                                    v.button { v =>
+                                        v.type_attr("button")
+                                        v.class("chart-refresh")
+                                        v.on_click(.ReloadRepos)
+                                        v.text("refresh")
+                                    }
+                                }
+                                v.div { v =>
+                                    v.class("chart-list")
+                                    let shown = 0u64
+                                    for i in 0..s.repos.len() {
+                                        let r = s.repos[i]
+                                        if !contains_ci(r.full_name, s.repo_filter) { continue }
+                                        shown += 1u64
+                                        let idx = i.to_u32()
+                                        v.button { v =>
+                                            v.key(r.full_name)
+                                            v.type_attr("button")
+                                            v.class("repo-item")
+                                            v.bool_attr("disabled", s.pending)
+                                            v.on_click(.PickRepo(idx))
+                                            v.span { v => v.class("repo-name"); v.text(r.full_name) }
+                                            if !r.language.is_empty() || r.fork {
+                                                v.span { v =>
+                                                    v.class("repo-meta")
+                                                    if !r.language.is_empty() && r.fork {
+                                                        v.text("${r.language} · fork")
+                                                    } else if !r.language.is_empty() {
+                                                        v.text(r.language)
+                                                    } else {
+                                                        v.text("fork")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if shown == 0u64 {
+                                        v.p { v => v.class("chart-status"); v.text("no matching public repos.") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if s.auth_checked && s.auth_configured {
+                    v.div { v =>
+                        v.class("checkin-bar")
+                        v.span { v => v.class("checkin-label"); v.text("lab check-in") }
+                        v.el("a") { v =>
+                            v.class("checkin-link")
+                            v.attr("href", "/auth/github")
+                            v.text("connect github →")
+                        }
+                        v.span { v => v.class("checkin-hint"); v.text("public repos · read-only") }
+                    }
+                } else if s.auth_checked && s.auth_local {
+                    v.div { v =>
+                        v.class("checkin-bar")
+                        v.span { v => v.class("checkin-label"); v.text("lab check-in") }
+                        v.button { v =>
+                            v.type_attr("button")
+                            v.class("checkin-link")
+                            v.on_click(.ShowUnconfigured)
+                            v.text("connect github →")
+                        }
+                        v.span { v => v.class("checkin-hint"); v.text("public repos · read-only") }
+                    }
+                }
+                if !s.checkin_notice.is_empty() {
+                    v.p { v => v.class("checkin-notice"); v.text(s.checkin_notice) }
+                }
+            }
+            v.div { v =>
                 v.attr("role", "status")
                 v.class("report")
                 if s.pending {
                     v.span { v =>
                         v.attr("data-repo", s.input)
-                        v.attr("data-example", if s.example { "yes" } else { "no" })
-                        v.hook_src("analyze", "/analyze.js?v=4")
+                        v.attr("data-source", s.source)
+                        v.attr("data-authed", if s.user.is_empty() { "no" } else { "yes" })
+                        v.hook_src("analyze", "/analyze.js?v=5")
                         v.text("checking the default branch for signs of life…")
                     }
                 }

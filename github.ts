@@ -19,6 +19,26 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
 
+export type AnalyzeOptions = {
+  token?: string;
+  userAgent?: string;
+  requirePublic?: boolean;
+};
+
+export type PublicRepo = {
+  fullName: string;
+  owner: string;
+  name: string;
+  language: string | null;
+  pushedAt: string | null;
+  fork: boolean;
+};
+
+type RequestOptions = {
+  token?: string;
+  userAgent?: string;
+};
+
 function badInput(): RepoError {
   return new RepoError(400, "Enter a public GitHub repository as owner/repo or https://github.com/owner/repo.");
 }
@@ -114,6 +134,7 @@ async function requestJson(
   url: string,
   fetcher: Fetcher,
   timeoutMs: number,
+  options: RequestOptions = {},
 ): Promise<unknown> {
   let parsed: URL;
   try {
@@ -125,6 +146,12 @@ async function requestJson(
     throw upstreamError();
   }
   if (typeof fetcher !== "function") throw upstreamError();
+
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+  };
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  if (options.userAgent) headers["User-Agent"] = options.userAgent;
 
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -143,9 +170,7 @@ async function requestJson(
       res = await Promise.race([
         fetcher(url, {
           method: "GET",
-          headers: {
-            Accept: "application/vnd.github+json",
-          },
+          headers,
           redirect: "manual",
           credentials: "omit",
           signal: controller.signal,
@@ -177,15 +202,15 @@ async function requestJson(
       if (res.status === 409 && url.includes("/git/trees/") && /repository is empty/i.test(text)) {
         return { tree: [], truncated: false };
       }
-      const headers = res.headers;
-      const remaining = headers && typeof headers.get === "function" ? headers.get("x-ratelimit-remaining") : null;
-      const retryAfter = headers && typeof headers.get === "function" ? headers.get("retry-after") : null;
+      const resHeaders = res.headers;
+      const remaining = resHeaders && typeof resHeaders.get === "function" ? resHeaders.get("x-ratelimit-remaining") : null;
+      const retryAfter = resHeaders && typeof resHeaders.get === "function" ? resHeaders.get("retry-after") : null;
       const rateLimited =
         res.status === 429 ||
         remaining === "0" ||
         (res.status === 403 && (retryAfter !== null || /rate\s*limit/i.test(text)));
       if (rateLimited) {
-        const reset = Number(headers.get("x-ratelimit-reset")) * 1000;
+        const reset = Number(resHeaders.get("x-ratelimit-reset")) * 1000;
         const retry = Number(retryAfter) > 0 ? Date.now() + Number(retryAfter) * 1000 : reset;
         const when = retry > Date.now() && Number.isFinite(retry)
           ? `after ${new Date(retry).toLocaleTimeString()}` : "later";
@@ -193,6 +218,9 @@ async function requestJson(
       }
       if (res.status === 404 || res.status === 451) {
         throw new RepoError(404, "Repository not found or is not public.");
+      }
+      if (res.status === 401 && options.token) {
+        throw new RepoError(401, "GitHub check-in expired. Check in again.");
       }
       if (res.status === 401 || res.status === 403) {
         throw new RepoError(403, "Repository is not accessible.");
@@ -230,10 +258,61 @@ export function cachedAnalyzer(fetcher: Fetcher = fetch, now = Date.now) {
   };
 }
 
+export async function fetchAuthenticatedUser(
+  token: string,
+  fetcher: Fetcher = fetch,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<{ login: string }> {
+  const data = await requestJson(`${API_ORIGIN}/user`, fetcher, timeoutMs, {
+    token,
+    userAgent: "percent-blood",
+  });
+  if (!isRecord(data) || typeof data.login !== "string" || !validOwner(data.login)) {
+    throw new RepoError(502, "GitHub returned an unreadable response.");
+  }
+  return { login: data.login };
+}
+
+export async function listUserPublicRepos(
+  token: string,
+  fetcher: Fetcher = fetch,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<PublicRepo[]> {
+  const url = `${API_ORIGIN}/user/repos?visibility=public&affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100`;
+  const data = await requestJson(url, fetcher, timeoutMs, {
+    token,
+    userAgent: "percent-blood",
+  });
+  if (!Array.isArray(data)) {
+    throw new RepoError(502, "GitHub returned an unreadable response.");
+  }
+  const repos: PublicRepo[] = [];
+  for (const item of data) {
+    if (!isRecord(item)) continue;
+    if (item.private === true) continue;
+    const ownerObj = isRecord(item.owner) ? item.owner : null;
+    const owner = ownerObj && typeof ownerObj.login === "string" ? ownerObj.login : "";
+    const name = typeof item.name === "string" ? item.name : "";
+    if (!validOwner(owner) || !validRepo(name)) continue;
+    const language = typeof item.language === "string" && item.language.length <= 64 ? item.language : null;
+    const pushedAt = typeof item.pushed_at === "string" ? item.pushed_at : null;
+    repos.push({
+      fullName: `${owner}/${name}`,
+      owner,
+      name,
+      language,
+      pushedAt,
+      fork: item.fork === true,
+    });
+  }
+  return repos;
+}
+
 export async function analyze(
   input: string,
   fetcher: Fetcher = fetch,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  options: AnalyzeOptions = {},
 ): Promise<{
   repo: string;
   branch: string;
@@ -245,10 +324,14 @@ export async function analyze(
   const { owner, repo } = parseTarget(input);
   const slug = `${owner}/${repo}`;
   const repoUrl = `${API_ORIGIN}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const reqOpts: RequestOptions = { token: options.token, userAgent: options.userAgent };
 
-  const meta = await requestJson(repoUrl, fetcher, timeoutMs);
+  const meta = await requestJson(repoUrl, fetcher, timeoutMs, reqOpts);
   if (!isRecord(meta) || typeof meta.default_branch !== "string") {
     throw new RepoError(502, "GitHub returned an unreadable response.");
+  }
+  if (options.requirePublic && meta.private === true) {
+    throw new RepoError(404, "Repository not found or is not public.");
   }
   const branch = meta.default_branch;
   if (!branch || branch.length > 255 || /[\u0000-\u001f\u007f]/.test(branch)) {
@@ -256,7 +339,7 @@ export async function analyze(
   }
 
   const treeUrl = `${repoUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`;
-  const treeData = await requestJson(treeUrl, fetcher, timeoutMs);
+  const treeData = await requestJson(treeUrl, fetcher, timeoutMs, reqOpts);
   if (!isRecord(treeData) || !Array.isArray(treeData.tree)) {
     throw new RepoError(502, "GitHub returned an unreadable response.");
   }

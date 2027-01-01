@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { analyze, cachedAnalyzer, RepoError } from "./github";
+import { analyze, cachedAnalyzer, fetchAuthenticatedUser, listUserPublicRepos, RepoError } from "./github";
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[] = [];
@@ -398,5 +398,30 @@ describe("errors", () => {
     );
     await expectRepoError(analyze("acme/widgets", limited), 429, "rate limit");
     expect(calls.length).toBe(4);
+  });
+
+  test("supports authenticated public-only analysis and user repo listing", async () => {
+    const privateFetcher = makeFetcher(() => json({ default_branch: "main", private: true }));
+    await expectRepoError(
+      analyze("acme/widgets", privateFetcher, 5000, { token: "gho_test", userAgent: "percent-blood", requirePublic: true }),
+      404,
+      "not found",
+    );
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer gho_test");
+    expect((calls[0].init.headers as Record<string, string>)["User-Agent"]).toBe("percent-blood");
+
+    const user = await fetchAuthenticatedUser("gho_test", makeFetcher(() => json({ login: "acme" })));
+    expect(user).toEqual({ login: "acme" });
+
+    const repos = await listUserPublicRepos(
+      "gho_test",
+      makeFetcher(() => json([
+        { owner: { login: "acme" }, name: "pub", private: false, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
+        { owner: { login: "acme" }, name: "priv", private: true, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
+      ])),
+    );
+    expect(repos).toEqual([
+      { fullName: "acme/pub", owner: "acme", name: "pub", language: "Blood", pushedAt: "2027-01-01T00:00:00Z", fork: false },
+    ]);
   });
 });

@@ -35,14 +35,14 @@
   </svg>
   <header><a href="https://blood-lang.org/">blood-lang.org ↗</a></header>
   <main>
-    <div data-bw-island="percent" data-bw-src="/app.wasm?v=4" data-bw-mode="mount"></div>
+    <div data-bw-island="percent" data-bw-src="/app.wasm?v=5" data-bw-mode="mount"></div>
     <noscript>Enable JavaScript and WebAssembly to run the Blood test.</noscript>
     <details>
       <summary>how it works</summary>
       <p><b>.blood bytes ÷ all recognized source bytes × 100.</b> We read file sizes from the public GitHub tree on the default branch. Your code stays on GitHub.</p>
       <p>We count regular files by extension, including Blood, JS, TS, HTML, CSS, Python, Rust and other common languages. We skip known dependency and build folders, minified and generated filenames, binary extensions, symlinks and submodules. Names can fool the test.</p>
       <p>Incomplete trees and samples without source bytes get no percentage. A real 0% means we counted source, but no Blood bytes.</p>
-      <p>Your browser asks GitHub directly. Each new test uses two requests. This tab reuses successful results for five minutes. Reload to draw a fresh sample.</p>
+      <p>Without signing in, your browser asks GitHub directly (each new test uses two requests). Optional lab check-in uses read-only public GitHub OAuth (no private repos, no write access) stored in an encrypted HttpOnly cookie so you can pick from your public repos and use GitHub’s higher authenticated rate limit. This tab reuses successful results for five minutes. Reload to draw a fresh sample.</p>
       <p>Repo blood types start at 0% (O−), any trace (O+), 1% (A−), 10% (A+), 25% (B−), 50% (B+), 75% (AB−) and 100% (AB+). We use the unrounded result.</p>
       <p>* Not medically accurate. Barely computer science.</p>
       <p>We use PostHog to count visits and test outcomes. We don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>

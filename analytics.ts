@@ -1,6 +1,6 @@
 // Only public PostHog project tokens belong in the browser bundle.
 const site = "https://blood.designxdevelop.com";
-type Source = "example" | "manual";
+type Source = "example" | "manual" | "picker";
 type Event =
   | { name: "$pageview" }
   | { name: "blood_test_started"; source: Source }

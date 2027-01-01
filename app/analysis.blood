@@ -1,12 +1,31 @@
 namespace percent
 
 @derive(Copy, Eq, Show)
-pub enum Msg { Edit, Draw, Blood, JQuery, Enter, Stir }
+pub enum Msg {
+    Edit,
+    Draw,
+    Blood,
+    JQuery,
+    Enter,
+    Stir,
+    ToggleRepos,
+    FilterRepos,
+    PickRepo(u32),
+    ReloadRepos,
+    CheckOut,
+    ShowUnconfigured,
+}
+
+pub struct RepoChoice {
+    pub full_name: str
+    pub language: str
+    pub fork: bool
+}
 
 pub struct State {
     input: str
     pending: bool
-    example: bool
+    source: str
     error: str
     result: str
     detail: str
@@ -18,11 +37,45 @@ pub struct State {
     count: str
     shown: u64
     fluid: Fluid
+    auth_checked: bool
+    auth_configured: bool
+    auth_local: bool
+    user: str
+    checkin_notice: str
+    repos_open: bool
+    repos_loading: bool
+    repos_error: str
+    repo_filter: str
+    repos: Vec<RepoChoice>
 }
 
 pub fn State.open(_raw: str) -> State {
-    State { input: "", pending: false, example: false, error: "", result: "", detail: "", verdict: "",
-        kind: "", reduced: false, target: 0, start: -1.0, count: "", shown: 0, fluid: Fluid.new() }
+    State {
+        input: "",
+        pending: false,
+        source: "manual",
+        error: "",
+        result: "",
+        detail: "",
+        verdict: "",
+        kind: "",
+        reduced: false,
+        target: 0,
+        start: -1.0,
+        count: "",
+        shown: 0,
+        fluid: Fluid.new(),
+        auth_checked: false,
+        auth_configured: false,
+        auth_local: false,
+        user: "",
+        checkin_notice: "",
+        repos_open: false,
+        repos_loading: false,
+        repos_error: "",
+        repo_filter: "",
+        repos: [],
+    }
 }
 
 pub fn init(mut _s: State, mut cmds: web.Cmds<Msg>) {
@@ -30,33 +83,138 @@ pub fn init(mut _s: State, mut cmds: web.Cmds<Msg>) {
     cmds.observe_visible(3u32, "#liquid")
 }
 
-pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
-    if msg == Msg.Stir || msg == Msg.Enter {
-        if !s.reduced { s.fluid.stir(web.PointerEvent.parse(ev.value), msg == Msg.Enter) }
-        return false
+// Strip a pasted https://github.com/ or github.com/ prefix since the field shows it statically.
+pub fn strip_github_prefix(raw: str) -> str {
+    let t = raw.trim()
+    if web.starts_with_ci(t, "https://github.com/") {
+        return t[19u64..t.len()].clone()
     }
-    if s.pending { return false }
-    s.example = msg == Msg.Blood || msg == Msg.JQuery
+    if web.starts_with_ci(t, "github.com/") {
+        return t[11u64..t.len()].clone()
+    }
+    raw.clone()
+}
+
+pub fn contains_ci(haystack: str, needle: str) -> bool {
+    let q = needle.trim()
+    if q.is_empty() { return true }
+    let n = q.len()
+    let h = haystack.len()
+    if n > h { return false }
+    let limit = h - n + 1u64
+    for i in 0..limit {
+        let matched = for j in 0..n {
+            if web.to_lower_ascii(haystack.byte(i + j)) != web.to_lower_ascii(q.byte(j)) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched { return true }
+    }
+    false
+}
+
+priv fn start_draw(mut s: State, mut cmds: web.Cmds<Msg>) {
     s.error = ""
     s.result = ""
     s.count = ""
-    match msg {
-        .Edit => { s.input = ev.value.clone(); refresh(mut s, mut cmds); return true },
-        .Blood => s.input = "https://github.com/anomalyco/blood",
-        .JQuery => s.input = "https://github.com/jquery/jquery",
-        .Draw => {},
-        .Enter => return false,
-        .Stir => return false,
-    }
     if s.input.trim().is_empty() {
-        s.error = "no specimen. paste a public GitHub URL first."
+        s.error = "no specimen. enter owner/repo first."
     } else {
         s.pending = true
         s.fluid.speed = 0.0
         s.fluid.tilt = 0.0
     }
     refresh(mut s, mut cmds)
-    true
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    if msg == Msg.Stir || msg == Msg.Enter {
+        if !s.reduced { s.fluid.stir(web.PointerEvent.parse(ev.value), msg == Msg.Enter) }
+        return false
+    }
+    match msg {
+        .ToggleRepos => {
+            if s.user.is_empty() { return false }
+            s.repos_open = !s.repos_open
+            s.checkin_notice = ""
+            if s.repos_open && s.repos.is_empty() && !s.repos_loading {
+                s.repos_loading = true
+                s.repos_error = ""
+                cmds.port("checkin-hook", "reload")
+            }
+            return true
+        },
+        .FilterRepos => {
+            s.repo_filter = ev.value.clone()
+            return true
+        },
+        .ReloadRepos => {
+            if s.user.is_empty() || s.repos_loading { return false }
+            s.repos_loading = true
+            s.repos_error = ""
+            cmds.port("checkin-hook", "reload")
+            return true
+        },
+        .CheckOut => {
+            if s.user.is_empty() { return false }
+            s.user = ""
+            s.repos.clear()
+            s.repos_open = false
+            s.repos_loading = false
+            s.repos_error = ""
+            s.repo_filter = ""
+            s.checkin_notice = "checked out of the lab."
+            cmds.port("checkin-hook", "logout")
+            return true
+        },
+        .ShowUnconfigured => {
+            s.checkin_notice = "set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to enable lab check-in."
+            return true
+        },
+        _ => {},
+    }
+    if s.pending { return false }
+    match msg {
+        .Edit => {
+            s.input = strip_github_prefix(ev.value)
+            s.error = ""
+            s.result = ""
+            s.count = ""
+            refresh(mut s, mut cmds)
+            return true
+        },
+        .Blood => {
+            s.source = "example"
+            s.input = "anomalyco/blood"
+            start_draw(mut s, mut cmds)
+            return true
+        },
+        .JQuery => {
+            s.source = "example"
+            s.input = "jquery/jquery"
+            start_draw(mut s, mut cmds)
+            return true
+        },
+        .PickRepo(idx) => {
+            let i = idx.to_u64()
+            if i >= s.repos.len() { return false }
+            s.source = "picker"
+            s.input = s.repos[i].full_name.clone()
+            s.repos_open = false
+            s.checkin_notice = ""
+            start_draw(mut s, mut cmds)
+            return true
+        },
+        .Draw => {
+            s.source = "manual"
+            s.input = strip_github_prefix(s.input)
+            start_draw(mut s, mut cmds)
+            return true
+        },
+        _ => return false,
+    }
 }
 
 // Rounded to hundredths without reporting a false 0% or 100%.
@@ -98,6 +256,57 @@ priv fn report(mut s: State, reply: web.FetchReply) {
     let (kind, verdict) = diagnosis(blood, total)
     s.kind = move kind
     s.verdict = move verdict
+}
+
+priv fn apply_session(mut s: State, raw: str) {
+    let fields = raw.split("\n")
+    let configured = if fields.len() > 0u64 { fields[0] == "1" } else { false }
+    let login = if fields.len() > 1u64 { fields[1].trim() } else { "" }
+    let flag = if fields.len() > 2u64 { fields[2].trim() } else { "" }
+    let local = if fields.len() > 3u64 { fields[3] == "1" } else { false }
+    s.auth_checked = true
+    s.auth_configured = configured
+    s.auth_local = local
+    s.user = login.clone()
+    if !login.is_empty() {
+        s.repos_loading = true
+        s.repos_error = ""
+        if flag == "ok" {
+            s.repos_open = true
+            s.checkin_notice = ""
+        }
+    } else {
+        s.repos.clear()
+        s.repos_open = false
+        s.repos_loading = false
+        if flag == "cancelled" { s.checkin_notice = "lab check-in cancelled." }
+        else if flag == "error" { s.checkin_notice = "could not check in with GitHub. try again." }
+        else if flag == "unconfigured" { s.checkin_notice = "lab check-in isn't configured on this server." }
+    }
+}
+
+priv fn apply_repos(mut s: State, raw: str) {
+    s.repos_loading = false
+    let reply = web.FetchReply.parse(raw)
+    if reply.status != 200u32 {
+        s.repos_error = if reply.body.is_empty() { "could not load your public repos." } else { reply.body.clone() }
+        return
+    }
+    s.repos_error = ""
+    s.repos.clear()
+    if reply.body.is_empty() { return }
+    let lines = reply.body.split("\n")
+    for i in 0..lines.len() {
+        let line = lines[i]
+        if line.is_empty() { continue }
+        let parts = line.split("\t")
+        let full_name = parts[0].clone()
+        let language = if parts.len() > 1u64 { parts[1].clone() } else { "" }
+        let fork = if parts.len() > 2u64 { parts[2] == "1" } else { false }
+        if !full_name.is_empty() {
+            s.repos.push(RepoChoice { full_name, language, fork })
+        }
+    }
 }
 
 priv fn diagnosis(blood: u64, total: u64) -> (str, str) {
@@ -148,19 +357,46 @@ pub fn notify(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool 
             return counting
         },
         .Port(port) => {
-            if port.event != "sample" { return false }
-            report(mut s, web.FetchReply.parse(port.data))
-            if !s.reduced && !s.result.is_empty() && s.target > 1 {
-                s.start = -1.0
-                s.count = "0.00%"
-                s.shown = 0
+            if port.event == "sample" {
+                report(mut s, web.FetchReply.parse(port.data))
+                if !s.reduced && !s.result.is_empty() && s.target > 1 {
+                    s.start = -1.0
+                    s.count = "0.00%"
+                    s.shown = 0
+                }
+                s.pending = false
+                refresh(mut s, mut cmds)
+                return true
             }
+            if port.event == "session" {
+                apply_session(mut s, port.data)
+                return true
+            }
+            if port.event == "repos" {
+                apply_repos(mut s, port.data)
+                return true
+            }
+            if port.event == "expired" {
+                s.user = ""
+                s.repos.clear()
+                s.repos_open = false
+                s.repos_loading = false
+                s.repos_error = ""
+                s.checkin_notice = "GitHub check-in expired. check in again."
+                return true
+            }
+            if port.event == "loggedout" {
+                s.user = ""
+                s.repos.clear()
+                s.repos_open = false
+                s.repos_loading = false
+                s.repos_error = ""
+                return true
+            }
+            return false
         },
         _ => return false,
     }
-    s.pending = false
-    refresh(mut s, mut cmds)
-    true
 }
 
 test "blood types use exact thresholds" {
@@ -219,4 +455,29 @@ test "a rejected analysis displays the reason" {
     report(mut s, web.FetchReply.parse("429\ntry later"))
     assert s.error == "try later"
     assert s.result.is_empty()
+}
+
+test "pasted github prefixes are stripped cleanly" {
+    assert strip_github_prefix("https://github.com/anomalyco/blood") == "anomalyco/blood"
+    assert strip_github_prefix("  HTTPS://GitHub.com/acme/widgets.git ") == "acme/widgets.git"
+    assert strip_github_prefix("github.com/acme/widgets") == "acme/widgets"
+    assert strip_github_prefix("acme/widgets") == "acme/widgets"
+    assert strip_github_prefix("http://github.com/acme/widgets") == "http://github.com/acme/widgets"
+}
+
+test "repo check-in session, picker filtering, and selection work" {
+    let s = State.open("")
+    let cmds = web.Cmds.new<Msg>()
+    assert notify(mut s, .Port(web.PortEvent.parse("checkin-hook\nsession\n1\naustin\nok\n0")), mut cmds)
+    assert s.user == "austin"
+    assert s.repos_open
+    assert notify(mut s, .Port(web.PortEvent.parse("checkin-hook\nrepos\n200\naustin/blood-app\tBlood\t0\naustin/other\tTypeScript\t1")), mut cmds)
+    assert s.repos.len() == 2u64
+    assert contains_ci("austin/blood-app", "BLOOD")
+    assert !contains_ci("austin/other", "blood")
+    assert on(mut s, .PickRepo(0u32), web.Event.empty(), mut cmds)
+    assert s.input == "austin/blood-app"
+    assert s.source == "picker"
+    assert s.pending
+    assert !s.repos_open
 }

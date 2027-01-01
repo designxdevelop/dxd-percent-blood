@@ -1,9 +1,10 @@
-import type { LeaderboardEntry, LeaderboardPayload } from "./leaderboard";
+import type { LeaderboardEntry, LeaderboardPayload, LeaderboardSort } from "./leaderboard";
 
-type Sort = "percent" | "checks";
+const PAGE_SIZE = 10;
 
 let payload: LeaderboardPayload | undefined;
-let sort: Sort = "percent";
+let sort: LeaderboardSort = "percent";
+let page = 1;
 let requestId = 0;
 
 const number = new Intl.NumberFormat("en-US");
@@ -23,7 +24,7 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
-function setPressed(active: Sort) {
+function setPressed(active: LeaderboardSort) {
   const percent = document.getElementById("sort-percent");
   const checks = document.getElementById("sort-checks");
   if (percent) percent.setAttribute("aria-pressed", String(active === "percent"));
@@ -37,7 +38,7 @@ function statText(data: LeaderboardPayload): string {
   return `${repos} · ${checks}`;
 }
 
-function renderTable(body: HTMLElement, entries: LeaderboardEntry[], active: Sort) {
+function renderTable(entries: LeaderboardEntry[], active: LeaderboardSort, startRank: number): HTMLElement {
   const table = el("table", "board-table");
   const caption = el("caption", "sr", active === "percent"
     ? "Public repositories ranked by highest Blood percentage."
@@ -62,7 +63,7 @@ function renderTable(body: HTMLElement, entries: LeaderboardEntry[], active: Sor
   const tbody = el("tbody");
   entries.forEach((entry, index) => {
     const row = el("tr");
-    const rank = el("td", "rank", String(index + 1));
+    const rank = el("td", "rank", String(startRank + index));
     const repoCell = el("td", "repo");
     const link = el("a", undefined, entry.repo);
     link.href = `https://github.com/${entry.repo}`;
@@ -80,7 +81,37 @@ function renderTable(body: HTMLElement, entries: LeaderboardEntry[], active: Sor
   });
 
   table.append(thead, tbody);
-  body.replaceChildren(table);
+  return table;
+}
+
+function renderPager(data: LeaderboardPayload): HTMLElement {
+  const nav = el("nav", "board-pager");
+  nav.setAttribute("aria-label", "Leaderboard pages");
+
+  const prev = el("button", "pager-btn", "← prev");
+  prev.type = "button";
+  prev.disabled = data.page <= 1;
+  prev.addEventListener("click", () => {
+    if (page > 1) {
+      page -= 1;
+      void load();
+    }
+  });
+
+  const info = el("span", "pager-info", `page ${number.format(data.page)} of ${number.format(data.totalPages)}`);
+
+  const next = el("button", "pager-btn", "next →");
+  next.type = "button";
+  next.disabled = data.page >= data.totalPages;
+  next.addEventListener("click", () => {
+    if (page < data.totalPages) {
+      page += 1;
+      void load();
+    }
+  });
+
+  nav.append(prev, info, next);
+  return nav;
 }
 
 function render() {
@@ -93,28 +124,36 @@ function render() {
     return;
   }
   if (stats) stats.textContent = statText(payload);
-  const entries = sort === "percent" ? payload.byPercent : payload.byChecks;
-  if (entries.length === 0) {
+  if (payload.entries.length === 0) {
     body.replaceChildren(el("p", "board-empty", "no blood drawn yet. run a test to put a repo on the board."));
     return;
   }
-  renderTable(body, entries, sort);
+  const startRank = (payload.page - 1) * payload.pageSize + 1;
+  const nodes: HTMLElement[] = [renderTable(payload.entries, payload.sort, startRank)];
+  if (payload.totalPages > 1) nodes.push(renderPager(payload));
+  body.replaceChildren(...nodes);
 }
 
 async function load() {
   const id = ++requestId;
   try {
-    const response = await fetch("/api/leaderboard", {
+    const params = new URLSearchParams({
+      sort,
+      page: String(page),
+      pageSize: String(PAGE_SIZE),
+    });
+    const response = await fetch(`/api/leaderboard?${params.toString()}`, {
       cache: "no-store",
       headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json() as LeaderboardPayload;
     if (id !== requestId) return;
-    if (!data || !Array.isArray(data.byPercent) || !Array.isArray(data.byChecks)) {
+    if (!data || !Array.isArray(data.entries)) {
       throw new Error("Bad leaderboard payload");
     }
     payload = data;
+    page = data.page;
     render();
   } catch {
     if (id !== requestId) return;
@@ -131,14 +170,18 @@ if (typeof document !== "undefined" && document.getElementById("leaderboard")) {
   const percent = document.getElementById("sort-percent");
   const checks = document.getElementById("sort-checks");
   percent?.addEventListener("click", () => {
+    if (sort === "percent") return;
     sort = "percent";
+    page = 1;
     setPressed(sort);
-    render();
+    void load();
   });
   checks?.addEventListener("click", () => {
+    if (sort === "checks") return;
     sort = "checks";
+    page = 1;
     setPressed(sort);
-    render();
+    void load();
   });
   window.addEventListener("blood:leaderboard-updated", () => {
     void load();

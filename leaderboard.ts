@@ -5,6 +5,8 @@ export type Check = {
   totalBytes: number;
 };
 
+export type LeaderboardSort = "percent" | "checks";
+
 export type LeaderboardEntry = {
   repo: string;
   checks: number;
@@ -17,9 +19,15 @@ export type LeaderboardEntry = {
 export type LeaderboardPayload = {
   repos: number;
   checks: number;
-  byPercent: LeaderboardEntry[];
-  byChecks: LeaderboardEntry[];
+  sort: LeaderboardSort;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  entries: LeaderboardEntry[];
 };
+
+export const DEFAULT_PAGE_SIZE = 10;
+export const MAX_PAGE_SIZE = 25;
 
 export interface LeaderboardDb {
   exec(sql: string): Promise<unknown>;
@@ -159,20 +167,45 @@ function toEntry(row: RepoRow): LeaderboardEntry {
   };
 }
 
-export async function readLeaderboard(db: LeaderboardDb, limit = 25): Promise<LeaderboardPayload> {
-  const [percentRows, checkRows, statsRows] = await Promise.all([
-    db.all<RepoRow>(`${SELECT_REPOS} ORDER BY best_percent DESC, checks DESC, repo_key ASC LIMIT ?`, limit),
-    db.all<RepoRow>(`${SELECT_REPOS} ORDER BY checks DESC, best_percent DESC, repo_key ASC LIMIT ?`, limit),
-    db.all<{ repos: number; checks: number }>(
-      "SELECT COUNT(*) AS repos, COALESCE(SUM(checks), 0) AS checks FROM repos",
-    ),
-  ]);
+export async function readLeaderboard(
+  db: LeaderboardDb,
+  options: { sort?: LeaderboardSort; page?: number; pageSize?: number } = {},
+): Promise<LeaderboardPayload> {
+  const sort: LeaderboardSort = options.sort === "checks" ? "checks" : "percent";
+  const rawPageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+  const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number.isFinite(rawPageSize) ? rawPageSize : DEFAULT_PAGE_SIZE)));
+  const rawPage = options.page ?? 1;
+  const requestedPage = Math.max(1, Math.floor(Number.isFinite(rawPage) ? rawPage : 1));
+
+  const statsRows = await db.all<{ repos: number; checks: number }>(
+    "SELECT COUNT(*) AS repos, COALESCE(SUM(checks), 0) AS checks FROM repos WHERE best_total_bytes > 0",
+  );
   const stats = statsRows[0] ?? { repos: 0, checks: 0 };
+  const repos = Number(stats.repos);
+  const checks = Number(stats.checks);
+  const totalPages = repos === 0 ? 1 : Math.ceil(repos / pageSize);
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const orderBy = sort === "checks"
+    ? "checks DESC, best_percent DESC, repo_key ASC"
+    : "best_percent DESC, checks DESC, repo_key ASC";
+  const rows = repos === 0
+    ? []
+    : await db.all<RepoRow>(
+      `${SELECT_REPOS} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+      pageSize,
+      offset,
+    );
+
   return {
-    repos: Number(stats.repos),
-    checks: Number(stats.checks),
-    byPercent: percentRows.map(toEntry),
-    byChecks: checkRows.map(toEntry),
+    repos,
+    checks,
+    sort,
+    page,
+    pageSize,
+    totalPages,
+    entries: rows.map(toEntry),
   };
 }
 
@@ -198,7 +231,15 @@ export async function handleLeaderboardApi(request: Request, db: LeaderboardDb):
       if (request.method !== "GET" && request.method !== "HEAD") {
         return json({ error: "Method not allowed." }, 405, { Allow: "GET, HEAD" });
       }
-      const payload = await readLeaderboard(db);
+      const sortParam = url.searchParams.get("sort");
+      const sort: LeaderboardSort = sortParam === "checks" ? "checks" : "percent";
+      const pageParam = Number(url.searchParams.get("page") ?? "1");
+      const pageSizeParam = Number(url.searchParams.get("pageSize") ?? String(DEFAULT_PAGE_SIZE));
+      const payload = await readLeaderboard(db, {
+        sort,
+        page: Number.isFinite(pageParam) ? pageParam : 1,
+        pageSize: Number.isFinite(pageSizeParam) ? pageSizeParam : DEFAULT_PAGE_SIZE,
+      });
       if (request.method === "HEAD") {
         return new Response(null, { status: 200, headers: HEADERS });
       }

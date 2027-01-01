@@ -87,14 +87,15 @@ metadata for forks.
 
 Every completed test posts its public `owner/repo`, blood bytes and source bytes
 to `POST /api/checks`. The Worker records the check count and keeps the highest
-Blood percentage ever measured for that repo. `GET /api/leaderboard` returns the
-top 25 repos by highest percentage and by check count, plus overall totals. The
-page shows both orderings. Repo names are matched case-insensitively. Failed
-tests and repositories with no measurable source are not added. Locally, the Bun
-server keeps the same data in `.data/leaderboard.sqlite`; production uses D1
-(`blood-leaderboard`) and the Worker in `worker.ts`. The first production deploy
-provisions the `blood-leaderboard` database if it does not exist, and the Worker
-creates its table on first use.
+Blood percentage ever measured for that repo. `GET /api/leaderboard` returns a
+paginated slice (`sort=percent|checks`, `page`, `pageSize`, defaulting to 10 per
+page) plus overall totals. The page shows both orderings with pagination. Repo
+names are matched case-insensitively. Failed tests and repositories with no
+measurable source are not added. Locally, the Bun server keeps the same data in
+`.data/leaderboard.sqlite`; production uses D1 (`blood-leaderboard`) and the
+Worker in `worker.ts`. The first production deploy provisions the
+`blood-leaderboard` database if it does not exist, and the Worker creates its
+table on first use.
 
 ## Optional production analytics
 

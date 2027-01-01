@@ -103,6 +103,12 @@ button:disabled{cursor:wait}
 .board-table .pct{color:var(--link);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .board-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .board-table th.num{text-align:right}
+.board-pager{display:flex;align-items:center;justify-content:space-between;gap:1em;margin-top:1em;font-size:.82em;color:var(--muted)}
+.pager-btn{padding:.38em .8em;border:1px solid #3a3030;color:#b5b5b5;text-transform:uppercase;letter-spacing:.05em}
+.pager-btn:hover:not(:disabled){color:white;border-color:var(--link)}
+.pager-btn:disabled{opacity:.35;cursor:default}
+.pager-btn:disabled:active{transform:none}
+.pager-info{font-variant-numeric:tabular-nums}
 .board-empty{margin:1.2em 0 0;color:var(--muted)}
 details{max-width:700px;color:#b5b5b5}
 summary{width:fit-content;list-style:none;padding:9px 0}

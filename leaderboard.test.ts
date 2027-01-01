@@ -26,9 +26,12 @@ function post(body: unknown, headers: Record<string, string> = {}) {
   });
 }
 
-async function getBoard(db: LeaderboardDb): Promise<LeaderboardPayload> {
+async function getBoard(
+  db: LeaderboardDb,
+  query = "",
+): Promise<LeaderboardPayload> {
   const response = await handleLeaderboardApi(
-    new Request("https://blood.designxdevelop.com/api/leaderboard"),
+    new Request(`https://blood.designxdevelop.com/api/leaderboard${query ? `?${query}` : ""}`),
     db,
   );
   expect(response.status).toBe(200);
@@ -96,31 +99,61 @@ test("checks increment per repo and keep the highest percentage", async () => {
   const board = await getBoard(db);
   expect(board.repos).toBe(4);
   expect(board.checks).toBe(6);
-  expect(board.byPercent.map((entry) => entry.repo)).toEqual([
+  expect(board.sort).toBe("percent");
+  expect(board.page).toBe(1);
+  expect(board.pageSize).toBe(10);
+  expect(board.totalPages).toBe(1);
+  expect(board.entries.map((entry) => entry.repo)).toEqual([
     "A/One",
     "c/three",
     "d/four",
     "b/two",
   ]);
-  expect(board.byPercent[0]).toMatchObject({
+  expect(board.entries[0]).toMatchObject({
     checks: 3,
     bloodBytes: 4,
     totalBytes: 5,
     percent: "80%",
     bloodType: "AB−",
   });
-  expect(board.byChecks.map((entry) => entry.repo)).toEqual([
+
+  const byChecks = await getBoard(db, "sort=checks");
+  expect(byChecks.sort).toBe("checks");
+  expect(byChecks.entries.map((entry) => entry.repo)).toEqual([
     "A/One",
     "c/three",
     "d/four",
     "b/two",
   ]);
-  expect(board.byChecks[0].checks).toBe(3);
+  expect(byChecks.entries[0].checks).toBe(3);
+
+  // Paginates cleanly across pages and clamps out-of-range page numbers
+  const page1 = await getBoard(db, "sort=percent&page=1&pageSize=2");
+  expect(page1.page).toBe(1);
+  expect(page1.pageSize).toBe(2);
+  expect(page1.totalPages).toBe(2);
+  expect(page1.entries.map((entry) => entry.repo)).toEqual(["A/One", "c/three"]);
+
+  const page2 = await getBoard(db, "sort=percent&page=2&pageSize=2");
+  expect(page2.page).toBe(2);
+  expect(page2.entries.map((entry) => entry.repo)).toEqual(["d/four", "b/two"]);
+
+  const clamped = await getBoard(db, "sort=percent&page=99&pageSize=2");
+  expect(clamped.page).toBe(2);
+  expect(clamped.entries.map((entry) => entry.repo)).toEqual(["d/four", "b/two"]);
 });
 
 test("the board is empty before any tests", async () => {
   const board = await getBoard(memoryDb());
-  expect(board).toEqual({ repos: 0, checks: 0, byPercent: [], byChecks: [] });
+  expect(board).toEqual({
+    repos: 0,
+    checks: 0,
+    sort: "percent",
+    page: 1,
+    pageSize: 10,
+    totalPages: 1,
+    entries: [],
+  });
 });
 
 test("the check endpoint accepts same-origin JSON only and reports bad input", async () => {

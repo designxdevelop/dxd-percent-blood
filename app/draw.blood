@@ -123,11 +123,39 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                                         v.text("refresh")
                                     }
                                 }
+                                if s.owners.len() > 1u64 {
+                                    v.div { v =>
+                                        v.class("chart-owners")
+                                        v.attr("role", "group")
+                                        v.attr("aria-label", "Filter by owner or organization")
+                                        v.button { v =>
+                                            v.type_attr("button")
+                                            v.class("owner-pill")
+                                            v.attr("aria-pressed", if s.selected_owner.is_empty() { "true" } else { "false" })
+                                            v.on_click(.SelectOwner(0u32))
+                                            v.text("all")
+                                        }
+                                        for i in 0..s.owners.len() {
+                                            let owner = s.owners[i]
+                                            let active = !s.selected_owner.is_empty() && web.eq_ci(s.selected_owner, owner)
+                                            let idx = i.to_u32() + 1u32
+                                            v.button { v =>
+                                                v.key(owner)
+                                                v.type_attr("button")
+                                                v.class("owner-pill")
+                                                v.attr("aria-pressed", if active { "true" } else { "false" })
+                                                v.on_click(.SelectOwner(idx))
+                                                v.text(owner)
+                                            }
+                                        }
+                                    }
+                                }
                                 v.div { v =>
                                     v.class("chart-list")
                                     let shown = 0u64
                                     for i in 0..s.repos.len() {
                                         let r = s.repos[i]
+                                        if !s.selected_owner.is_empty() && !web.eq_ci(repo_owner(r.full_name), s.selected_owner) { continue }
                                         if !contains_ci(r.full_name, s.repo_filter) { continue }
                                         shown += 1u64
                                         let idx = i.to_u32()

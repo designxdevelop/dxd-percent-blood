@@ -186,7 +186,7 @@ async function readSession(
   const raw = parseCookies(req).get(cookieName);
   if (!raw) return { session: null, hadCookie: false };
   if (!secret) return { session: null, hadCookie: true };
-  const data = await unseal<SessionData>(raw, secret, "session");
+  const data = await unseal<SessionData>(raw, secret, "session-v2");
   if (
     !data ||
     typeof data.token !== "string" ||
@@ -285,6 +285,7 @@ export async function handleApiRequest(
     const authUrl = new URL(AUTHORIZE_URL);
     authUrl.searchParams.set("client_id", env.GITHUB_CLIENT_ID!.trim());
     authUrl.searchParams.set("redirect_uri", callbackUrl);
+    authUrl.searchParams.set("scope", "read:org");
     authUrl.searchParams.set("state", state);
     authUrl.searchParams.set("code_challenge", challenge);
     authUrl.searchParams.set("code_challenge_method", "S256");
@@ -329,7 +330,7 @@ export async function handleApiRequest(
       const sessionVal = await seal(
         { token: accessToken, login: user.login, exp: now() + SESSION_TTL_MS } satisfies SessionData,
         secret,
-        "session",
+        "session-v2",
       );
       return redirectResponse(`${origin}/?checkin=ok`, [
         clearOauth,

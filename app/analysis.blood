@@ -10,6 +10,7 @@ pub enum Msg {
     Stir,
     ToggleRepos,
     FilterRepos,
+    SelectOwner(u32),
     PickRepo(u32),
     ReloadRepos,
     CheckOut,
@@ -46,6 +47,8 @@ pub struct State {
     repos_loading: bool
     repos_error: str
     repo_filter: str
+    selected_owner: str
+    owners: Vec<str>
     repos: Vec<RepoChoice>
 }
 
@@ -74,6 +77,8 @@ pub fn State.open(_raw: str) -> State {
         repos_loading: false,
         repos_error: "",
         repo_filter: "",
+        selected_owner: "",
+        owners: [],
         repos: [],
     }
 }
@@ -93,6 +98,15 @@ pub fn strip_github_prefix(raw: str) -> str {
         return t[11u64..t.len()].clone()
     }
     raw.clone()
+}
+
+pub fn repo_owner(full_name: str) -> str {
+    for i in 0..full_name.len() {
+        if full_name.byte(i) == '/' {
+            return full_name[0u64..i].clone()
+        }
+    }
+    ""
 }
 
 pub fn contains_ci(haystack: str, needle: str) -> bool {
@@ -150,6 +164,16 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             s.repo_filter = ev.value.clone()
             return true
         },
+        .SelectOwner(idx) => {
+            if idx == 0u32 {
+                s.selected_owner = ""
+                return true
+            }
+            let i = (idx - 1u32).to_u64()
+            if i >= s.owners.len() { return false }
+            s.selected_owner = s.owners[i].clone()
+            return true
+        },
         .ReloadRepos => {
             if s.user.is_empty() || s.repos_loading { return false }
             s.repos_loading = true
@@ -161,6 +185,8 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             if s.user.is_empty() { return false }
             s.user = ""
             s.repos.clear()
+            s.owners.clear()
+            s.selected_owner = ""
             s.repos_open = false
             s.repos_loading = false
             s.repos_error = ""
@@ -294,7 +320,8 @@ priv fn apply_repos(mut s: State, raw: str) {
     }
     s.repos_error = ""
     s.repos.clear()
-    if reply.body.is_empty() { return }
+    s.owners.clear()
+    if reply.body.is_empty() { s.selected_owner = ""; return }
     let lines = reply.body.split("\n")
     for i in 0..lines.len() {
         let line = lines[i]
@@ -304,8 +331,25 @@ priv fn apply_repos(mut s: State, raw: str) {
         let language = if parts.len() > 1u64 { parts[1].clone() } else { "" }
         let fork = if parts.len() > 2u64 { parts[2] == "1" } else { false }
         if !full_name.is_empty() {
+            let owner = repo_owner(full_name)
+            if !owner.is_empty() {
+                let seen = for j in 0..s.owners.len() {
+                    if web.eq_ci(s.owners[j], owner) { break true }
+                } else {
+                    false
+                }
+                if !seen { s.owners.push(move owner) }
+            }
             s.repos.push(RepoChoice { full_name, language, fork })
         }
+    }
+    if !s.selected_owner.is_empty() {
+        let still_exists = for j in 0..s.owners.len() {
+            if web.eq_ci(s.owners[j], s.selected_owner) { break true }
+        } else {
+            false
+        }
+        if !still_exists { s.selected_owner = "" }
     }
 }
 
@@ -379,6 +423,8 @@ pub fn notify(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool 
             if port.event == "expired" {
                 s.user = ""
                 s.repos.clear()
+                s.owners.clear()
+                s.selected_owner = ""
                 s.repos_open = false
                 s.repos_loading = false
                 s.repos_error = ""
@@ -388,6 +434,8 @@ pub fn notify(mut s: State, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool 
             if port.event == "loggedout" {
                 s.user = ""
                 s.repos.clear()
+                s.owners.clear()
+                s.selected_owner = ""
                 s.repos_open = false
                 s.repos_loading = false
                 s.repos_error = ""
@@ -471,12 +519,17 @@ test "repo check-in session, picker filtering, and selection work" {
     assert notify(mut s, .Port(web.PortEvent.parse("checkin-hook\nsession\n1\naustin\nok\n0")), mut cmds)
     assert s.user == "austin"
     assert s.repos_open
-    assert notify(mut s, .Port(web.PortEvent.parse("checkin-hook\nrepos\n200\naustin/blood-app\tBlood\t0\naustin/other\tTypeScript\t1")), mut cmds)
+    assert notify(mut s, .Port(web.PortEvent.parse("checkin-hook\nrepos\n200\naustin/blood-app\tBlood\t0\ndesignxdevelop/dxd-percent-blood\tBlood\t0")), mut cmds)
     assert s.repos.len() == 2u64
+    assert s.owners.len() == 2u64
+    assert on(mut s, .SelectOwner(2u32), web.Event.empty(), mut cmds)
+    assert s.selected_owner == "designxdevelop"
+    assert on(mut s, .SelectOwner(0u32), web.Event.empty(), mut cmds)
+    assert s.selected_owner.is_empty()
     assert contains_ci("austin/blood-app", "BLOOD")
-    assert !contains_ci("austin/other", "blood")
-    assert on(mut s, .PickRepo(0u32), web.Event.empty(), mut cmds)
-    assert s.input == "austin/blood-app"
+    assert !contains_ci("designxdevelop/dxd-percent-blood", "jquery")
+    assert on(mut s, .PickRepo(1u32), web.Event.empty(), mut cmds)
+    assert s.input == "designxdevelop/dxd-percent-blood"
     assert s.source == "picker"
     assert s.pending
     assert !s.repos_open

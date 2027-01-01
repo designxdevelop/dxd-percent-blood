@@ -415,12 +415,27 @@ describe("errors", () => {
 
     const repos = await listUserPublicRepos(
       "gho_test",
-      makeFetcher(() => json([
-        { owner: { login: "acme" }, name: "pub", private: false, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
-        { owner: { login: "acme" }, name: "priv", private: true, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
-      ])),
+      makeFetcher((url) => {
+        if (url.startsWith("https://api.github.com/user/repos?")) {
+          return json([
+            { owner: { login: "acme" }, name: "pub", private: false, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
+            { owner: { login: "acme" }, name: "priv", private: true, language: "Blood", pushed_at: "2027-01-01T00:00:00Z", fork: false },
+          ]);
+        }
+        if (url.startsWith("https://api.github.com/user/orgs?")) {
+          return json([{ login: "designxdevelop" }]);
+        }
+        if (url.startsWith("https://api.github.com/orgs/designxdevelop/repos?")) {
+          return json([
+            { owner: { login: "designxdevelop" }, name: "dxd-percent-blood", private: false, language: "Blood", pushed_at: "2027-01-02T00:00:00Z", fork: false },
+            { owner: { login: "designxdevelop" }, name: "internal", private: true, language: "TypeScript", pushed_at: "2027-01-03T00:00:00Z", fork: false },
+          ]);
+        }
+        throw new Error(`unexpected url ${url}`);
+      }),
     );
     expect(repos).toEqual([
+      { fullName: "designxdevelop/dxd-percent-blood", owner: "designxdevelop", name: "dxd-percent-blood", language: "Blood", pushedAt: "2027-01-02T00:00:00Z", fork: false },
       { fullName: "acme/pub", owner: "acme", name: "pub", language: "Blood", pushedAt: "2027-01-01T00:00:00Z", fork: false },
     ]);
   });

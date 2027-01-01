@@ -38,8 +38,8 @@ for five minutes. Reload the page to force a fresh read.
 ## Optional GitHub OAuth ("lab check-in")
 
 Visitors can test public repos without signing in. To enable the optional
-"lab check-in" GitHub OAuth flow (pick from your public repos + 5,000 req/hr
-authenticated quota, read-only public scope only):
+"lab check-in" GitHub OAuth flow (pick from your personal and organization
+public repos + 5,000 req/hr authenticated quota, read-only `read:org` scope):
 
 1. Register a GitHub OAuth App with callback URL:
    - Local: `http://127.0.0.1:4367/auth/github/callback`

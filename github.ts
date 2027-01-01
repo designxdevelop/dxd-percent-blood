@@ -273,16 +273,7 @@ export async function fetchAuthenticatedUser(
   return { login: data.login };
 }
 
-export async function listUserPublicRepos(
-  token: string,
-  fetcher: Fetcher = fetch,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<PublicRepo[]> {
-  const url = `${API_ORIGIN}/user/repos?visibility=public&affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100`;
-  const data = await requestJson(url, fetcher, timeoutMs, {
-    token,
-    userAgent: "percent-blood",
-  });
+function parsePublicRepos(data: unknown): PublicRepo[] {
   if (!Array.isArray(data)) {
     throw new RepoError(502, "GitHub returned an unreadable response.");
   }
@@ -306,6 +297,70 @@ export async function listUserPublicRepos(
     });
   }
   return repos;
+}
+
+const MAX_ORGS = 20;
+
+export async function listUserPublicRepos(
+  token: string,
+  fetcher: Fetcher = fetch,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<PublicRepo[]> {
+  const reqOpts: RequestOptions = { token, userAgent: "percent-blood" };
+  const userReposUrl = `${API_ORIGIN}/user/repos?visibility=public&affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100`;
+  const userOrgsUrl = `${API_ORIGIN}/user/orgs?per_page=100`;
+
+  const [userReposData, orgsResult] = await Promise.all([
+    requestJson(userReposUrl, fetcher, timeoutMs, reqOpts),
+    requestJson(userOrgsUrl, fetcher, timeoutMs, reqOpts).catch((err) => {
+      if (err instanceof RepoError && err.status === 401) throw err;
+      return [];
+    }),
+  ]);
+
+  const byKey = new Map<string, PublicRepo>();
+  for (const repo of parsePublicRepos(userReposData)) {
+    byKey.set(repo.fullName.toLowerCase(), repo);
+  }
+
+  const orgLogins: string[] = [];
+  if (Array.isArray(orgsResult)) {
+    for (const item of orgsResult) {
+      if (!isRecord(item) || typeof item.login !== "string") continue;
+      if (!validOwner(item.login)) continue;
+      if (!orgLogins.some((o) => o.toLowerCase() === item.login.toLowerCase())) {
+        orgLogins.push(item.login);
+      }
+      if (orgLogins.length >= MAX_ORGS) break;
+    }
+  }
+
+  if (orgLogins.length > 0) {
+    const orgLists = await Promise.allSettled(
+      orgLogins.map((org) =>
+        requestJson(
+          `${API_ORIGIN}/orgs/${encodeURIComponent(org)}/repos?type=public&sort=pushed&per_page=100`,
+          fetcher,
+          timeoutMs,
+          reqOpts,
+        ),
+      ),
+    );
+    for (const result of orgLists) {
+      if (result.status !== "fulfilled") continue;
+      for (const repo of parsePublicRepos(result.value)) {
+        const key = repo.fullName.toLowerCase();
+        if (!byKey.has(key)) byKey.set(key, repo);
+      }
+    }
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => {
+    const ta = a.pushedAt ? Date.parse(a.pushedAt) : 0;
+    const tb = b.pushedAt ? Date.parse(b.pushedAt) : 0;
+    if (tb !== ta) return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    return a.fullName.localeCompare(b.fullName);
+  });
 }
 
 export async function analyze(

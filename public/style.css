@@ -54,6 +54,10 @@ button:disabled{cursor:wait}
 .chart-head input{padding:10px 12px;font-size:14px;background:#1b191a}
 .chart-refresh{color:var(--muted);font-size:.85em;padding:6px 4px;white-space:nowrap}
 .chart-refresh:hover{color:white}
+.chart-owners{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.owner-pill{padding:3px 9px;border:1px solid #2e2627;color:var(--muted);font-size:.78em}
+.owner-pill:hover{color:white;border-color:var(--link)}
+.owner-pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--black);font-weight:700}
 .chart-list{display:flex;flex-direction:column;gap:2px;max-height:228px;overflow-y:auto;padding-right:2px}
 .repo-item{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:8px 10px;color:#e7e3df;font-size:.9em;border-radius:2px}
 .repo-item:hover,.repo-item:focus-visible{background:#21191b;color:white}

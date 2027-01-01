@@ -67,6 +67,15 @@ describe("OAuth lab check-in", () => {
           { name: "forked-lib", owner: { login: "octocat" }, private: false, language: "Rust", pushed_at: "2026-12-01T00:00:00Z", fork: true },
         ]);
       }
+      if (url.startsWith("https://api.github.com/user/orgs?")) {
+        return json([{ login: "designxdevelop" }]);
+      }
+      if (url.startsWith("https://api.github.com/orgs/designxdevelop/repos?")) {
+        return json([
+          { name: "dxd-percent-blood", owner: { login: "designxdevelop" }, private: false, language: "Blood", pushed_at: "2027-01-02T00:00:00Z", fork: false },
+          { name: "private-org-repo", owner: { login: "designxdevelop" }, private: true, language: "TypeScript", pushed_at: "2027-01-03T00:00:00Z", fork: false },
+        ]);
+      }
       if (url === "https://api.github.com/repos/octocat/blood-app") {
         expect((init.headers as Record<string, string>).Authorization).toBe("Bearer gho_secret_token");
         return json({ default_branch: "main", private: false });
@@ -96,7 +105,7 @@ describe("OAuth lab check-in", () => {
     const authorizeUrl = new URL(startRes!.headers.get("location")!);
     expect(authorizeUrl.origin + authorizeUrl.pathname).toBe("https://github.com/login/oauth/authorize");
     expect(authorizeUrl.searchParams.get("client_id")).toBe("cid_test_123");
-    expect(authorizeUrl.searchParams.get("scope")).toBeNull(); // Public read-only (no scope)
+    expect(authorizeUrl.searchParams.get("scope")).toBe("read:org"); // Read-only org membership + public repos
     expect(authorizeUrl.searchParams.get("code_challenge_method")).toBe("S256");
     const state = authorizeUrl.searchParams.get("state")!;
     const oauthSetCookies = getSetCookies(startRes!);
@@ -132,7 +141,7 @@ describe("OAuth lab check-in", () => {
     expect(sessionBody).toEqual({ configured: true, user: { login: "octocat" } });
     expect(JSON.stringify(sessionBody)).not.toContain("gho_secret_token");
 
-    // 4. Repos endpoint returns only public repos
+    // 4. Repos endpoint returns only public user and org repos, sorted by most recent push
     const reposRes = await handleApiRequest(
       new Request("https://blood.designxdevelop.com/api/repos", {
         headers: { Cookie: sessionCookie },
@@ -143,6 +152,7 @@ describe("OAuth lab check-in", () => {
     expect(reposRes?.status).toBe(200);
     expect(await reposRes!.json()).toEqual({
       repos: [
+        { fullName: "designxdevelop/dxd-percent-blood", owner: "designxdevelop", name: "dxd-percent-blood", language: "Blood", pushedAt: "2027-01-02T00:00:00Z", fork: false },
         { fullName: "octocat/blood-app", owner: "octocat", name: "blood-app", language: "Blood", pushedAt: "2027-01-01T00:00:00Z", fork: false },
         { fullName: "octocat/forked-lib", owner: "octocat", name: "forked-lib", language: "Rust", pushedAt: "2026-12-01T00:00:00Z", fork: true },
       ],

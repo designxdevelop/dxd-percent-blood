@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import {
   bloodType,
+  CHECK_CLIENT_MAX,
+  CHECK_CLIENT_WINDOW_MS,
+  CHECK_REPO_COOLDOWN_MS,
   handleLeaderboardApi,
   percentText,
   validateCheck,
@@ -84,15 +87,18 @@ test("percent and blood type formatting match the Blood result", () => {
 test("checks increment per repo and keep the highest percentage", async () => {
   const db = memoryDb();
   const checks = [
-    ["a/one", 1, 2],
-    ["a/one", 1, 5],
-    ["b/two", 0, 100],
-    ["c/three", 3, 4],
-    ["d/four", 1, 2],
-    ["A/One", 4, 5],
+    ["a/one", 1, 2, "203.0.113.1"],
+    ["a/one", 1, 5, "203.0.113.2"],
+    ["b/two", 0, 100, "203.0.113.1"],
+    ["c/three", 3, 4, "203.0.113.1"],
+    ["d/four", 1, 2, "203.0.113.1"],
+    ["A/One", 4, 5, "203.0.113.3"],
   ] as const;
-  for (const [repo, bloodBytes, totalBytes] of checks) {
-    const response = await handleLeaderboardApi(post({ repo, bloodBytes, totalBytes }), db);
+  for (const [repo, bloodBytes, totalBytes, ip] of checks) {
+    const response = await handleLeaderboardApi(
+      post({ repo, bloodBytes, totalBytes }, { "cf-connecting-ip": ip }),
+      db,
+    );
     expect(response.status).toBe(201);
   }
 
@@ -202,4 +208,139 @@ test("the check endpoint accepts same-origin JSON only and reports bad input", a
   expect(missing.status).toBe(404);
 
   expect((await getBoard(db)).checks).toBe(0);
+});
+
+test("rate limits repeated checks for the same repo from the same client", async () => {
+  const db = memoryDb();
+  let clock = 1_700_000_000_000;
+  const opts = { clientId: "203.0.113.10", rateLimitSecret: "test-secret", now: () => clock };
+
+  const first = await handleLeaderboardApi(
+    post({ repo: "Owner/Repo", bloodBytes: 1, totalBytes: 4 }),
+    db,
+    opts,
+  );
+  expect(first.status).toBe(201);
+  expect(await first.json()).toEqual({
+    ok: true,
+    repo: "Owner/Repo",
+    cooldownSeconds: CHECK_REPO_COOLDOWN_MS / 1000,
+  });
+
+  // Spamming the same repo (even with different casing) is rejected with 429 + Retry-After.
+  clock += 30_000;
+  const repeat = await handleLeaderboardApi(
+    post({ repo: "owner/repo", bloodBytes: 1, totalBytes: 4 }),
+    db,
+    opts,
+  );
+  expect(repeat.status).toBe(429);
+  expect(repeat.headers.get("retry-after")).toBe(String((CHECK_REPO_COOLDOWN_MS - 30_000) / 1000));
+  expect(await repeat.json()).toMatchObject({
+    scope: "repo",
+    retryAfter: (CHECK_REPO_COOLDOWN_MS - 30_000) / 1000,
+  });
+
+  // A different client can still count the same repo immediately.
+  const otherClient = await handleLeaderboardApi(
+    post({ repo: "owner/repo", bloodBytes: 2, totalBytes: 4 }),
+    db,
+    { clientId: "203.0.113.11", rateLimitSecret: "test-secret", now: () => clock },
+  );
+  expect(otherClient.status).toBe(201);
+
+  // The same client can check a different repo without waiting.
+  const otherRepo = await handleLeaderboardApi(
+    post({ repo: "owner/other", bloodBytes: 1, totalBytes: 2 }),
+    db,
+    opts,
+  );
+  expect(otherRepo.status).toBe(201);
+
+  // Once the per-repo cooldown elapses, the same client can count the repo again.
+  clock = 1_700_000_000_000 + CHECK_REPO_COOLDOWN_MS;
+  const afterCooldown = await handleLeaderboardApi(
+    post({ repo: "owner/repo", bloodBytes: 3, totalBytes: 4 }),
+    db,
+    opts,
+  );
+  expect(afterCooldown.status).toBe(201);
+
+  const board = await getBoard(db, "sort=checks");
+  const entry = board.entries.find((e) => e.repo === "owner/repo");
+  expect(entry).toMatchObject({ checks: 3, percent: "75%" });
+
+  // Raw client IPs are never stored in SQLite.
+  const storedCooldowns = await db.all<{ client_hash: string }>("SELECT client_hash FROM check_cooldowns");
+  expect(storedCooldowns.length).toBeGreaterThan(0);
+  for (const row of storedCooldowns) {
+    expect(row.client_hash).not.toContain("203.0.113");
+    expect(row.client_hash).toMatch(/^[0-9a-f]{32}$/);
+  }
+});
+
+test("rate limits per-client burst across different repos and resets after the window", async () => {
+  const db = memoryDb();
+  let clock = 1_700_000_000_000;
+  const opts = { clientId: "198.51.100.5", rateLimitSecret: "test-secret", now: () => clock };
+
+  for (let i = 0; i < CHECK_CLIENT_MAX; i++) {
+    const res = await handleLeaderboardApi(
+      post({ repo: `org/repo-${i}`, bloodBytes: 1, totalBytes: 10 }),
+      db,
+      opts,
+    );
+    expect(res.status).toBe(201);
+  }
+
+  // Repeatedly spamming an already-counted repo does not alter the client-level limit,
+  // and attempting a brand-new repo beyond CHECK_CLIENT_MAX hits the client window limit.
+  clock += 10_000;
+  const overflow = await handleLeaderboardApi(
+    post({ repo: "org/repo-overflow", bloodBytes: 1, totalBytes: 10 }),
+    db,
+    opts,
+  );
+  expect(overflow.status).toBe(429);
+  expect(overflow.headers.get("retry-after")).toBe(String((CHECK_CLIENT_WINDOW_MS - 10_000) / 1000));
+  expect(await overflow.json()).toMatchObject({
+    scope: "client",
+    retryAfter: (CHECK_CLIENT_WINDOW_MS - 10_000) / 1000,
+  });
+
+  // Once the window expires, the client can count checks again, and expired rows are pruned.
+  clock = 1_700_000_000_000 + CHECK_CLIENT_WINDOW_MS;
+  const recovered = await handleLeaderboardApi(
+    post({ repo: "org/repo-overflow", bloodBytes: 1, totalBytes: 10 }),
+    db,
+    opts,
+  );
+  expect(recovered.status).toBe(201);
+
+  const remainingCooldowns = await db.all<{ repo_key: string }>("SELECT repo_key FROM check_cooldowns");
+  expect(remainingCooldowns.map((r) => r.repo_key)).toEqual(["org/repo-overflow"]);
+});
+
+test("concurrent spam requests for the same repo only count once", async () => {
+  const db = memoryDb();
+  const clock = 1_700_000_000_000;
+  const opts = { clientId: "198.51.100.99", rateLimitSecret: "test-secret", now: () => clock };
+
+  const responses = await Promise.all(
+    Array.from({ length: 10 }, () =>
+      handleLeaderboardApi(post({ repo: "spam/target", bloodBytes: 5, totalBytes: 10 }), db, opts),
+    ),
+  );
+  const created = responses.filter((r) => r.status === 201);
+  const limited = responses.filter((r) => r.status === 429);
+  expect(created.length).toBe(1);
+  expect(limited.length).toBe(9);
+
+  const board = await getBoard(db);
+  expect(board.checks).toBe(1);
+  expect(board.entries[0]).toMatchObject({ repo: "spam/target", checks: 1 });
+
+  // Lost concurrent races should not have burned extra slots in client_rate_limits.
+  const rows = await db.all<{ count: number }>("SELECT count FROM client_rate_limits");
+  expect(rows).toEqual([{ count: 1 }]);
 });

@@ -88,6 +88,8 @@ button:disabled{cursor:wait}
 .board h2{margin:0;color:var(--ink);font:normal clamp(30px,3.4vw,46px)/1.05 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:-.01em}
 .board-stats{margin:0;color:var(--muted);font-size:.86em}
 .board-tabs{display:flex;gap:.5em;flex-wrap:wrap;margin:1.1em 0 1em}
+.board-notice{margin:0 0 1em;color:#c9c4be;font-size:.86em}
+.board-notice[hidden]{display:none}
 .tab{padding:.42em .85em;border:1px solid #3a3030;color:#b5b5b5;font-size:.78em;text-transform:uppercase;letter-spacing:.05em}
 .tab:hover{color:white;border-color:var(--link)}
 .tab[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--black);font-weight:700}

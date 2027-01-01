@@ -40,7 +40,10 @@ export default {
     if (auth) return auth;
     const { pathname } = new URL(request.url);
     if (pathname === "/api" || pathname.startsWith("/api/")) {
-      return handleLeaderboardApi(request, dbFor(env.DB));
+      return handleLeaderboardApi(request, dbFor(env.DB), {
+        clientId: request.headers.get("cf-connecting-ip") ?? undefined,
+        rateLimitSecret: env.SESSION_SECRET?.trim() || env.GITHUB_CLIENT_SECRET?.trim(),
+      });
     }
     return env.ASSETS.fetch(request);
   },

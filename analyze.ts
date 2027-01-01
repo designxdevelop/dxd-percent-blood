@@ -3,17 +3,121 @@ import type {} from "./analytics";
 
 type AnalysisResult = Awaited<ReturnType<typeof analyze>>;
 type Completed = { repo: string; bloodBytes: number; totalBytes: number };
+export type RateLimitNotice = {
+  repo: string;
+  scope: "repo" | "client";
+  retryAfter: number;
+  message?: string;
+};
+
+const DEFAULT_REPO_COOLDOWN_MS = 10 * 60 * 1000;
 
 const samples = new Map<string, { expires: number; value: AnalysisResult }>();
+const repoCooldowns = new Map<string, number>();
+const inFlightChecks = new Set<string>();
+let clientCooldownUntil = 0;
 
-function recordCheck(check: Completed) {
-  void fetch("/api/checks", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(check),
-  }).then((response) => {
-    if (response.ok) window.dispatchEvent(new Event("blood:leaderboard-updated"));
-  }).catch(() => {});
+function emitRateLimited(detail: RateLimitNotice) {
+  window.dispatchEvent(new CustomEvent<RateLimitNotice>("blood:leaderboard-rate-limited", { detail }));
+}
+
+function setRepoCooldown(repoKey: string, expiresAt: number) {
+  repoCooldowns.delete(repoKey);
+  if (repoCooldowns.size >= 64) {
+    const oldest = repoCooldowns.keys().next().value;
+    if (oldest !== undefined) repoCooldowns.delete(oldest);
+  }
+  repoCooldowns.set(repoKey, expiresAt);
+}
+
+async function recordCheck(check: Completed): Promise<void> {
+  const now = Date.now();
+  const repoKey = check.repo.toLowerCase();
+
+  const repoUntil = repoCooldowns.get(repoKey) ?? 0;
+  if (repoUntil > now) {
+    emitRateLimited({
+      repo: check.repo,
+      scope: "repo",
+      retryAfter: Math.max(1, Math.ceil((repoUntil - now) / 1000)),
+    });
+    return;
+  }
+
+  if (clientCooldownUntil > now) {
+    emitRateLimited({
+      repo: check.repo,
+      scope: "client",
+      retryAfter: Math.max(1, Math.ceil((clientCooldownUntil - now) / 1000)),
+    });
+    return;
+  }
+
+  if (inFlightChecks.has(repoKey)) return;
+  inFlightChecks.add(repoKey);
+
+  try {
+    const response = await fetch("/api/checks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(check),
+    });
+    if (response.ok) {
+      let cooldownMs = DEFAULT_REPO_COOLDOWN_MS;
+      try {
+        const body = (await response.json()) as { cooldownSeconds?: unknown };
+        if (
+          typeof body?.cooldownSeconds === "number" &&
+          Number.isFinite(body.cooldownSeconds) &&
+          body.cooldownSeconds > 0
+        ) {
+          cooldownMs = body.cooldownSeconds * 1000;
+        }
+      } catch {
+        // Fall back to default cooldown.
+      }
+      setRepoCooldown(repoKey, Date.now() + cooldownMs);
+      window.dispatchEvent(new Event("blood:leaderboard-updated"));
+      return;
+    }
+    if (response.status === 429) {
+      let body: { error?: unknown; retryAfter?: unknown; scope?: unknown } | null = null;
+      try {
+        body = (await response.json()) as { error?: unknown; retryAfter?: unknown; scope?: unknown };
+      } catch {
+        body = null;
+      }
+      const headerRetry = Number(response.headers.get("retry-after"));
+      const bodyRetry = typeof body?.retryAfter === "number" ? body.retryAfter : NaN;
+      const retryAfter = Math.max(
+        1,
+        Math.ceil(
+          Number.isFinite(bodyRetry) && bodyRetry > 0
+            ? bodyRetry
+            : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : 60,
+        ),
+      );
+      const scope: "repo" | "client" = body?.scope === "client" ? "client" : "repo";
+      const until = Date.now() + retryAfter * 1000;
+      if (scope === "client") {
+        clientCooldownUntil = Math.max(clientCooldownUntil, until);
+      } else {
+        setRepoCooldown(repoKey, until);
+      }
+      emitRateLimited({
+        repo: check.repo,
+        scope,
+        retryAfter,
+        message: typeof body?.error === "string" ? body.error : undefined,
+      });
+    }
+  } catch {
+    // Non-fatal: the Blood result is already displayed.
+  } finally {
+    inFlightChecks.delete(repoKey);
+  }
 }
 
 function cacheKey(input: string): string {
@@ -126,6 +230,6 @@ export default {
       });
     }
     if (el.isConnected) ctx.push("sample", data);
-    if (completed) recordCheck(completed);
+    if (completed) void recordCheck(completed);
   },
 };

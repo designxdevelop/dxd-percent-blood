@@ -28,12 +28,15 @@ const server = Bun.serve({
   port: 4367,
   idleTimeout: 40,
   maxRequestBodySize: 2048,
-  async fetch(req) {
+  async fetch(req, srv) {
     const auth = await handleApiRequest(req, env);
     if (auth) return auth;
     const { pathname } = new URL(req.url);
     if (pathname === "/api" || pathname.startsWith("/api/")) {
-      return handleLeaderboardApi(req, db);
+      return handleLeaderboardApi(req, db, {
+        clientId: srv.requestIP(req)?.address ?? "local",
+        rateLimitSecret: env.SESSION_SECRET?.trim() || env.GITHUB_CLIENT_SECRET?.trim(),
+      });
     }
     const asset = assets.get(pathname);
     if (asset && req.method === "GET") return new Response(Bun.file(asset), {

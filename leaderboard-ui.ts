@@ -1,3 +1,4 @@
+import type { RateLimitNotice } from "./analyze";
 import type { LeaderboardEntry, LeaderboardPayload, LeaderboardSort } from "./leaderboard";
 
 const PAGE_SIZE = 10;
@@ -22,6 +23,19 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
+}
+
+function formatCooldown(seconds: number): string {
+  const s = Math.max(1, Math.ceil(seconds));
+  if (s < 60) return `${s}s`;
+  return `${Math.ceil(s / 60)}m`;
+}
+
+function setNotice(text: string) {
+  const notice = document.getElementById("board-notice");
+  if (!notice) return;
+  notice.textContent = text;
+  notice.hidden = !text;
 }
 
 function setPressed(active: LeaderboardSort) {
@@ -184,7 +198,18 @@ if (typeof document !== "undefined" && document.getElementById("leaderboard")) {
     void load();
   });
   window.addEventListener("blood:leaderboard-updated", () => {
+    setNotice("");
     void load();
+  });
+  window.addEventListener("blood:leaderboard-rate-limited", (event) => {
+    const detail = (event as CustomEvent<RateLimitNotice>).detail;
+    if (!detail) return;
+    const wait = formatCooldown(detail.retryAfter);
+    if (detail.scope === "client") {
+      setNotice(`leaderboard check limit reached — try again in ${wait}.`);
+    } else {
+      setNotice(`${detail.repo} was already counted recently — next count in ${wait}.`);
+    }
   });
   setPressed(sort);
   render();

@@ -28,6 +28,16 @@ export type LeaderboardPayload = {
 
 export const DEFAULT_PAGE_SIZE = 10;
 export const MAX_PAGE_SIZE = 25;
+export const CHECK_REPO_COOLDOWN_MS = 10 * 60 * 1000;
+export const CHECK_CLIENT_WINDOW_MS = 10 * 60 * 1000;
+export const CHECK_CLIENT_MAX = 20;
+const RATE_LIMIT_PRUNE_INTERVAL_MS = 5 * 60 * 1000;
+
+export interface LeaderboardApiOptions {
+  clientId?: string;
+  rateLimitSecret?: string;
+  now?: () => number;
+}
 
 export interface LeaderboardDb {
   exec(sql: string): Promise<unknown>;
@@ -50,7 +60,54 @@ export const LEADERBOARD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS repos (repo_key TEXT PRIMARY KEY, repo TEXT NOT NULL, checks INTEGER NOT NULL DEFAULT 0, best_blood_bytes INTEGER NOT NULL, best_total_bytes INTEGER NOT NULL, best_percent REAL NOT NULL, last_checked_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS repos_checks ON repos (checks DESC)",
   "CREATE INDEX IF NOT EXISTS repos_percent ON repos (best_percent DESC)",
+  "CREATE TABLE IF NOT EXISTS check_cooldowns (client_hash TEXT NOT NULL, repo_key TEXT NOT NULL, last_checked_at INTEGER NOT NULL, PRIMARY KEY (client_hash, repo_key))",
+  "CREATE INDEX IF NOT EXISTS check_cooldowns_time ON check_cooldowns (last_checked_at)",
+  "CREATE TABLE IF NOT EXISTS client_rate_limits (client_hash TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS client_rate_limits_time ON client_rate_limits (window_start)",
 ];
+
+const SELECT_REPO_COOLDOWN = `
+SELECT last_checked_at AS lastCheckedAt
+FROM check_cooldowns
+WHERE client_hash = ? AND repo_key = ?
+`;
+
+const CLAIM_CLIENT_SLOT = `
+INSERT INTO client_rate_limits (client_hash, window_start, count)
+VALUES (?, ?, 1)
+ON CONFLICT(client_hash) DO UPDATE SET
+  window_start = CASE
+    WHEN client_rate_limits.window_start <= ? THEN excluded.window_start
+    ELSE client_rate_limits.window_start
+  END,
+  count = CASE
+    WHEN client_rate_limits.window_start <= ? THEN 1
+    ELSE client_rate_limits.count + 1
+  END
+WHERE client_rate_limits.window_start <= ? OR client_rate_limits.count < ?
+RETURNING window_start AS windowStart, count
+`;
+
+const REFUND_CLIENT_SLOT = `
+UPDATE client_rate_limits
+SET count = CASE WHEN count > 0 THEN count - 1 ELSE 0 END
+WHERE client_hash = ? AND window_start = ?
+`;
+
+const SELECT_CLIENT_WINDOW = `
+SELECT window_start AS windowStart
+FROM client_rate_limits
+WHERE client_hash = ?
+`;
+
+const CLAIM_REPO_COOLDOWN = `
+INSERT INTO check_cooldowns (client_hash, repo_key, last_checked_at)
+VALUES (?, ?, ?)
+ON CONFLICT(client_hash, repo_key) DO UPDATE SET
+  last_checked_at = excluded.last_checked_at
+WHERE check_cooldowns.last_checked_at <= ?
+RETURNING last_checked_at AS lastCheckedAt
+`;
 
 const UPSERT_CHECK = `
 INSERT INTO repos (repo_key, repo, checks, best_blood_bytes, best_total_bytes, best_percent, last_checked_at)
@@ -71,6 +128,9 @@ WHERE best_total_bytes > 0
 `;
 
 const ready = new WeakMap<LeaderboardDb, Promise<void>>();
+const prunedAt = new WeakMap<LeaderboardDb, number>();
+const hmacKeys = new Map<string, Promise<CryptoKey>>();
+const encoder = new TextEncoder();
 
 function ensureSchema(db: LeaderboardDb): Promise<void> {
   let pending = ready.get(db);
@@ -139,6 +199,116 @@ export function bloodType(blood: number, total: number): string {
   if (blood * 4 < total * 3) return "B+";
   if (blood < total) return "AB−";
   return "AB+";
+}
+
+type RateLimitResult =
+  | { allowed: true }
+  | { allowed: false; scope: "repo" | "client"; retryAfter: number };
+
+function normalizeClientId(raw: string | null | undefined): string {
+  const trimmed = raw?.trim().toLowerCase() ?? "";
+  if (!trimmed) return "anonymous";
+  return trimmed.replace(/^::ffff:/, "");
+}
+
+function getHmacKey(secret: string): Promise<CryptoKey> {
+  let key = hmacKeys.get(secret);
+  if (!key) {
+    key = crypto.subtle.importKey(
+      "raw",
+      encoder.encode(`percent-blood:rate-limit:v1:${secret}`),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    if (hmacKeys.size >= 8) {
+      const oldest = hmacKeys.keys().next().value;
+      if (oldest !== undefined) hmacKeys.delete(oldest);
+    }
+    hmacKeys.set(secret, key);
+  }
+  return key;
+}
+
+async function hashClientId(clientId: string, secret: string): Promise<string> {
+  const key = await getHmacKey(secret);
+  const signature = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, encoder.encode(normalizeClientId(clientId))),
+  );
+  let hex = "";
+  for (let i = 0; i < 16; i++) {
+    hex += signature[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+async function claimCheckRateLimit(
+  db: LeaderboardDb,
+  clientHash: string,
+  repoKey: string,
+  now: number,
+): Promise<RateLimitResult> {
+  const repoCutoff = now - CHECK_REPO_COOLDOWN_MS;
+  const clientCutoff = now - CHECK_CLIENT_WINDOW_MS;
+
+  const existingRepo = await db.all<{ lastCheckedAt: number }>(
+    SELECT_REPO_COOLDOWN,
+    clientHash,
+    repoKey,
+  );
+  if (existingRepo.length > 0) {
+    const lastCheckedAt = Number(existingRepo[0].lastCheckedAt);
+    if (lastCheckedAt > repoCutoff) {
+      const retryAfter = Math.max(1, Math.ceil((lastCheckedAt + CHECK_REPO_COOLDOWN_MS - now) / 1000));
+      return { allowed: false, scope: "repo", retryAfter };
+    }
+  }
+
+  const claimedClient = await db.all<{ windowStart: number; count: number }>(
+    CLAIM_CLIENT_SLOT,
+    clientHash,
+    now,
+    clientCutoff,
+    clientCutoff,
+    clientCutoff,
+    CHECK_CLIENT_MAX,
+  );
+  if (claimedClient.length === 0) {
+    const rows = await db.all<{ windowStart: number }>(SELECT_CLIENT_WINDOW, clientHash);
+    const windowStart = rows.length > 0 ? Number(rows[0].windowStart) : now;
+    const retryAfter = Math.max(1, Math.ceil((windowStart + CHECK_CLIENT_WINDOW_MS - now) / 1000));
+    return { allowed: false, scope: "client", retryAfter };
+  }
+
+  const claimedWindowStart = Number(claimedClient[0].windowStart);
+  const claimedRepo = await db.all<{ lastCheckedAt: number }>(
+    CLAIM_REPO_COOLDOWN,
+    clientHash,
+    repoKey,
+    now,
+    repoCutoff,
+  );
+  if (claimedRepo.length === 0) {
+    await db.run(REFUND_CLIENT_SLOT, clientHash, claimedWindowStart);
+    const rows = await db.all<{ lastCheckedAt: number }>(SELECT_REPO_COOLDOWN, clientHash, repoKey);
+    const lastCheckedAt = rows.length > 0 ? Number(rows[0].lastCheckedAt) : now;
+    const retryAfter = Math.max(1, Math.ceil((lastCheckedAt + CHECK_REPO_COOLDOWN_MS - now) / 1000));
+    return { allowed: false, scope: "repo", retryAfter };
+  }
+
+  return { allowed: true };
+}
+
+async function maybePruneRateLimits(db: LeaderboardDb, now: number): Promise<void> {
+  const lastPrune = prunedAt.get(db) ?? -Infinity;
+  if (now - lastPrune < RATE_LIMIT_PRUNE_INTERVAL_MS) return;
+  prunedAt.set(db, now);
+  try {
+    await db.run("DELETE FROM check_cooldowns WHERE last_checked_at <= ?", now - CHECK_REPO_COOLDOWN_MS);
+    await db.run("DELETE FROM client_rate_limits WHERE window_start <= ?", now - CHECK_CLIENT_WINDOW_MS);
+  } catch (err) {
+    console.error("rate limit prune error", err);
+  }
 }
 
 async function recordCheck(db: LeaderboardDb, check: Check, now = Date.now()): Promise<void> {
@@ -219,7 +389,11 @@ function json(data: unknown, status = 200, extra?: Record<string, string>): Resp
   return new Response(JSON.stringify(data), { status, headers: { ...HEADERS, ...extra } });
 }
 
-export async function handleLeaderboardApi(request: Request, db: LeaderboardDb): Promise<Response> {
+export async function handleLeaderboardApi(
+  request: Request,
+  db: LeaderboardDb,
+  options: LeaderboardApiOptions = {},
+): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path !== "/api/leaderboard" && path !== "/api/checks") {
@@ -275,8 +449,27 @@ export async function handleLeaderboardApi(request: Request, db: LeaderboardDb):
     } catch (err) {
       return json({ error: err instanceof Error ? err.message : "Invalid check." }, 400);
     }
-    await recordCheck(db, check);
-    return json({ ok: true, repo: check.repo }, 201);
+    const now = (options.now ?? Date.now)();
+    const rawClientId = options.clientId?.trim() || request.headers.get("cf-connecting-ip")?.trim() || "";
+    const clientHash = await hashClientId(rawClientId, options.rateLimitSecret?.trim() ?? "");
+    const limit = await claimCheckRateLimit(db, clientHash, check.repoKey, now);
+    if (!limit.allowed) {
+      const error = limit.scope === "client"
+        ? "Too many leaderboard checks. Try again later."
+        : "This repository was already counted recently. Try again later.";
+      return json(
+        { error, retryAfter: limit.retryAfter, scope: limit.scope },
+        429,
+        { "retry-after": String(limit.retryAfter) },
+      );
+    }
+    await recordCheck(db, check, now);
+    await maybePruneRateLimits(db, now);
+    return json({
+      ok: true,
+      repo: check.repo,
+      cooldownSeconds: Math.floor(CHECK_REPO_COOLDOWN_MS / 1000),
+    }, 201);
   } catch (err) {
     console.error("leaderboard error", err);
     return json({ error: "Leaderboard unavailable." }, 500);

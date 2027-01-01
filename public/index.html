@@ -25,7 +25,7 @@
   <script type="module" src="/analytics.js"></script>
   <script type="module" src="/blood-gpu.js"></script>
   <script type="module" src="/blood-dom.js"></script>
-  <script type="module" src="/leaderboard.js?v=2"></script>
+  <script type="module" src="/leaderboard.js?v=3"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="filters">
@@ -50,6 +50,7 @@
         <button type="button" class="tab" id="sort-percent" aria-pressed="true">highest blood %</button>
         <button type="button" class="tab" id="sort-checks" aria-pressed="false">most checked</button>
       </div>
+      <p class="board-notice" id="board-notice" role="status" aria-live="polite" hidden></p>
       <div class="board-body" id="board-body" aria-live="polite">
         <p class="board-empty">loading the blood bank…</p>
       </div>
@@ -62,7 +63,7 @@
       <p>Without signing in, your browser asks GitHub directly (each new test uses two requests). Optional lab check-in uses read-only GitHub OAuth (<code>read:org</code> for organization membership; no private repos, no write access) stored in an encrypted HttpOnly cookie so you can pick from your personal and organization public repos and use GitHub’s higher authenticated rate limit. This tab reuses successful results for five minutes. Reload to draw a fresh sample.</p>
       <p>Repo blood types start at 0% (O−), any trace (O+), 1% (A−), 10% (A+), 25% (B−), 50% (B+), 75% (AB−) and 100% (AB+). We use the unrounded result.</p>
       <p>* Not medically accurate. Barely computer science.</p>
-      <p>Completed tests add the public repository’s name, highest Blood percentage and check count to the public leaderboard. We use PostHog to count visits and test outcomes, but we don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>
+      <p>Completed tests add the public repository’s name, highest Blood percentage and check count to the public leaderboard (repeated checks of the same repo are rate-limited). We use PostHog to count visits and test outcomes, but we don’t send repository names or pasted URLs to PostHog. No analytics cookies or session recordings. We respect Do Not Track and Global Privacy Control.</p>
     </details>
     <footer>
       <span>built with <a href="https://github.com/anomalyco/blood-web">blood-web ↗</a> · <a href="https://github.com/designxdevelop/dxd-percent-blood">source ↗</a></span>

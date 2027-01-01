@@ -87,15 +87,19 @@ metadata for forks.
 
 Every completed test posts its public `owner/repo`, blood bytes and source bytes
 to `POST /api/checks`. The Worker records the check count and keeps the highest
-Blood percentage ever measured for that repo. `GET /api/leaderboard` returns a
-paginated slice (`sort=percent|checks`, `page`, `pageSize`, defaulting to 10 per
-page) plus overall totals. The page shows both orderings with pagination. Repo
-names are matched case-insensitively. Failed tests and repositories with no
-measurable source are not added. Locally, the Bun server keeps the same data in
-`.data/leaderboard.sqlite`; production uses D1 (`blood-leaderboard`) and the
-Worker in `worker.ts`. The first production deploy provisions the
-`blood-leaderboard` database if it does not exist, and the Worker creates its
-table on first use.
+Blood percentage ever measured for that repo. To prevent spamming a repo up the
+"most checked" board, `POST /api/checks` enforces a 10-minute cooldown per
+visitor per repo and a burst limit of 20 counted checks per 10 minutes per
+visitor, returning `429` with `Retry-After` when exceeded. The browser also
+skips redundant check posts during the cooldown while still displaying results.
+`GET /api/leaderboard` returns a paginated slice (`sort=percent|checks`, `page`,
+`pageSize`, defaulting to 10 per page) plus overall totals. The page shows both
+orderings with pagination. Repo names are matched case-insensitively. Failed
+tests and repositories with no measurable source are not added. Locally, the Bun
+server keeps the same data in `.data/leaderboard.sqlite`; production uses D1
+(`blood-leaderboard`) and the Worker in `worker.ts`. The first production deploy
+provisions the `blood-leaderboard` database if it does not exist, and the Worker
+creates its tables on first use.
 
 ## Optional production analytics
 
@@ -113,5 +117,7 @@ failure `status` (204 means no measurable code). `duration_ms` excludes animatio
 The completion rate is completed events divided by starts. No repo, branch, input
 text, cookies, session replay or person profiles are collected by the PostHog
 integration. The public leaderboard is separate from PostHog and stores only the
-public repo name, check count, best blood/source byte totals and last-checked
-time; the app does not store IP addresses or pasted URLs.
+public repo name, check count, best blood/source byte totals, last-checked time,
+and short-lived keyed hashes of client IPs used solely to enforce check rate
+limits (pruned automatically once expired); the app never stores raw IP
+addresses or pasted URLs.
